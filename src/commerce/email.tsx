@@ -9,10 +9,11 @@ import {
   OrderConfirmationEmail,
   type OrderEmailDetails,
 } from "../emails/order-confirmation";
-import { siteOrigin, stripeClient } from "./config";
+import { siteOrigin, stripeClient, stripeMode } from "./config";
 import { fetchOrderEmailCopy } from "./catalog";
 import { confirmationEmailUrl } from "./confirmation-token";
 import type { EmailPayload } from "./email-types";
+import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
 
 type ReceiptPayment = Pick<
   Stripe.PaymentIntent,
@@ -28,6 +29,7 @@ type ReceiptPayment = Pick<
 };
 type Dependencies = {
   database?: typeof withDatabase;
+  mode?: StripeMode;
   payment?: (id: string) => Promise<ReceiptPayment>;
   copy?: typeof fetchOrderEmailCopy;
   send?: (payload: EmailPayload, key: string) => Promise<string>;
@@ -170,6 +172,10 @@ export async function deliverOrderEmails(
   if (!dependencies.send && !process.env.RESEND_API_KEY)
     throw new Error("Transactional email is not configured.");
   const { order, pickup, emails, items } = loaded;
+  const mode = checkoutSessionMode(order.stripeCheckoutSessionId);
+  if (!mode || mode !== (dependencies.mode ?? stripeMode()))
+    throw new Error("Order receipt Stripe mode mismatch.");
+  const live = mode === "live";
   let newPayloads: Map<string, EmailPayload> | null = null;
   if (emails.some((email) => !email.payload)) {
     const customerEmail = z.email().parse(order.customerEmail);
@@ -195,14 +201,14 @@ export async function deliverOrderEmails(
     ]);
     const charge = intent.latest_charge;
     if (
-      intent.livemode ||
+      intent.livemode !== live ||
       intent.status !== "succeeded" ||
       intent.id !== order.stripePaymentIntentId ||
       intent.amount !== order.totalCents ||
       intent.currency !== order.currency ||
       !charge ||
       typeof charge === "string" ||
-      charge.livemode ||
+      charge.livemode !== live ||
       !charge.paid ||
       charge.amount !== order.totalCents ||
       charge.currency !== order.currency

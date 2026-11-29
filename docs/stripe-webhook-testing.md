@@ -1,6 +1,6 @@
 # Stripe and webhook testing
 
-Use a Stripe sandbox or test keys only. The implementation rejects live keys/events. This repository used the official Stripe plugin planner and the connected **salted sandbox**; no fallback was required and no live account resources were changed.
+Use a Stripe sandbox and its signing secret for this runbook. Signed events must match the configured Stripe key mode. This repository used the official Stripe plugin planner and the connected **salted sandbox**; no fallback was required and no live account resources were changed.
 
 ## Local setup
 
@@ -50,7 +50,7 @@ Hosted investigation on November 16, 2026 (Pacific): configured the missing sens
 
 For an explicitly authorized staged deployment, create a **sandbox** webhook endpoint at `https://<staged-origin>/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded`. Use its endpoint signing secret in that Vercel environment; a CLI secret is local only. Allow this route through Vercel deployment protection using a narrowly scoped routing/protection configuration so Stripe can reach it; do not make a customer-data dashboard public.
 
-Later production needs a distinct **live** endpoint and live signing secret, matching Stripe API/SDK compatibility, approved receipts/branding/payment settings and a separately approved code change removing the test-only guard. Never reuse the sandbox or CLI secret for production.
+Production needs a **live** endpoint for the same events, its live signing secret, a live restricted key, and approved receipt, branding and payment settings. Use separate signing secrets for the hosted production endpoint, the sandbox endpoint and the local CLI.
 
 Local signed replay helper (test-only, localhost-only):
 

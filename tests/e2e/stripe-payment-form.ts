@@ -1,4 +1,4 @@
-import type { FrameLocator, Page } from "@playwright/test";
+import { expect, type FrameLocator, type Page } from "@playwright/test";
 
 export const sandboxPhone = "+19165550142";
 
@@ -10,6 +10,9 @@ export async function fillStripePaymentForm(
     cardNumber = "4242424242424242",
   }: { email: string; name: string; cardNumber?: string },
 ): Promise<FrameLocator> {
+  await expect(page.getByText("Sandbox", { exact: true }).first()).toBeVisible({
+    timeout: 30_000,
+  });
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]');
   await form.locator('input[autocomplete="email"]').fill(email);
   await form.locator('input[autocomplete="tel"]').fill(sandboxPhone.slice(2));

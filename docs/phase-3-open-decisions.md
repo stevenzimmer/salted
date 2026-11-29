@@ -1,8 +1,8 @@
 # Phase 3 launch decisions
 
-The repository implements test-mode commerce. Checkout defaults to Stripe without an enable flag. Production activation remains explicitly unauthorized and is rejected by the Stripe client guard. Draft Mode keeps the local preview flow.
+Checkout defaults to Stripe and uses the mode of the configured server key. Production activation requires explicit approval. Draft Mode keeps the local preview flow.
 
-Before a separate live activation change:
+Before live activation:
 
 - Approve tax treatment for the products/location and any registrations. Automatic tax is currently off; do not interpret this as a tax exemption decision.
 - The owner approved 4528 Mountaingate Dr, Rocklin, CA and a Google Maps directions link for customer confirmation emails. These are editable in Commerce Copy → Order Email. Additional arrival instructions still await approval; the customer email has its own optional Pickup Guidance field. Public pickup-page guidance remains separately editorial.

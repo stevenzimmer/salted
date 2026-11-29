@@ -1,12 +1,15 @@
 // Local sandbox replay against the real HTTP route; never use on a hosted/live endpoint.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { stripeClient } from "../src/commerce/config";
+import { stripeClient, stripeMode } from "../src/commerce/config";
 import { withDatabase } from "../src/db/client";
 import { inventory, orders, processedStripeEvents } from "../src/db/schema";
 async function main() {
   const origin = new URL(process.argv[2] ?? "http://localhost:3000");
-  if (!["localhost", "127.0.0.1"].includes(origin.hostname))
+  if (
+    !["localhost", "127.0.0.1"].includes(origin.hostname) ||
+    stripeMode() !== "test"
+  )
     throw new Error("Local sandbox only");
   const eventId = process.argv[3];
   const secret = process.env.STRIPE_WEBHOOK_SECRET;

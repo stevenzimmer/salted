@@ -5,7 +5,9 @@ import { Text } from "@/components/cms/text";
 import { hasText } from "@/sanity/lib/content";
 import type { CommerceCopy } from "../../../sanity.types";
 const destination = z.object({
-  href: z.string().regex(/^\/order\/success\?session_id=cs_test_[A-Za-z0-9]+$/),
+  href: z
+    .string()
+    .regex(/^\/order\/success\?session_id=cs_(test|live)_[A-Za-z0-9]+$/),
 });
 async function exchangeConfirmation(): Promise<string> {
   const fragment = window.location.hash;

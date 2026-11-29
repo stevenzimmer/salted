@@ -3,7 +3,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { withDatabase } from "@/db/client";
 import { orders } from "@/db/schema";
-import { siteOrigin } from "@/commerce/config";
+import { siteOrigin, stripeMode } from "@/commerce/config";
+import { checkoutSessionMode } from "@/commerce/stripe-mode";
 import {
   CONFIRMATION_COOKIE,
   verifyConfirmationToken,
@@ -35,7 +36,10 @@ export async function POST(request: Request) {
           ),
         ),
     );
-    if (!order?.sessionId)
+    if (
+      !order?.sessionId ||
+      checkoutSessionMode(order.sessionId) !== stripeMode()
+    )
       return NextResponse.json({}, { status: 400, headers });
     const response = NextResponse.json(
       {

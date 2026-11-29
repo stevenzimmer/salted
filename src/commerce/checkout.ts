@@ -18,18 +18,21 @@ import {
 } from "./validation";
 import {
   applySession,
+  attemptStripeMode,
   createCheckoutAttempt,
   releaseUncreatedAttempt,
   recordRefund,
   type Attempt,
 } from "./store";
-import { siteOrigin, stripeClient } from "./config";
+import { siteOrigin, stripeClient, stripeMode } from "./config";
+import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
 
 export function sessionParams(
   input: CheckoutInput,
   lines: PriceLine[],
   orderId: string,
   expiresAt: Date,
+  stripeMode: StripeMode,
 ): Stripe.Checkout.SessionCreateParams {
   return {
     mode: "payment",
@@ -47,6 +50,7 @@ export function sessionParams(
       order_id: orderId,
       checkout_attempt_id: input.requestKey,
       pickup_date: input.pickupDate,
+      stripe_mode: stripeMode,
     },
     payment_intent_data: {
       metadata: { order_id: orderId, pickup_date: input.pickupDate },
@@ -67,11 +71,24 @@ export function sessionParams(
     cancel_url: `${siteOrigin()}/?checkout=cancelled`,
   };
 }
+function requireAttemptMode(attempt: Attempt, mode: StripeMode): void {
+  if (attemptStripeMode(attempt) !== mode)
+    throw new CommerceError(
+      "stripe_mode_mismatch",
+      "This checkout needs review. Please contact the bakery.",
+      503,
+    );
+}
+
 export async function createOrRecoverSession(
   attempt: Attempt,
-  dependencies: { stripe?: Stripe; database?: typeof withDatabase } = {},
+  dependencies: {
+    stripe?: { client: Stripe; mode: StripeMode };
+    database?: typeof withDatabase;
+  } = {},
 ) {
-  const stripe = dependencies.stripe ?? stripeClient();
+  requireAttemptMode(attempt, dependencies.stripe?.mode ?? stripeMode());
+  const stripe = dependencies.stripe?.client ?? stripeClient();
   const database = dependencies.database ?? withDatabase;
   let session: Stripe.Checkout.Session;
   if (attempt.stripeCheckoutSessionId)
@@ -107,6 +124,7 @@ export async function createOrRecoverSession(
   return session;
 }
 export async function beginCheckout(input: CheckoutInput, ownerHash: string) {
+  const mode = stripeMode();
   // Replays use persisted immutable Session parameters even if CMS prices change.
   const existing = await withDatabase((db) =>
     db
@@ -172,7 +190,8 @@ export async function beginCheckout(input: CheckoutInput, ownerHash: string) {
       input,
       ownerHash,
       lines,
-      (orderId, expiresAt) => sessionParams(input, lines, orderId, expiresAt),
+      (orderId, expiresAt) =>
+        sessionParams(input, lines, orderId, expiresAt, mode),
       marketingConsent,
       blackoutDates,
     ),
@@ -181,6 +200,7 @@ export async function beginCheckout(input: CheckoutInput, ownerHash: string) {
 }
 export async function reconcileCheckouts() {
   const stripe = stripeClient();
+  const mode = stripeMode();
   const attempts = await withDatabase((db) =>
     db
       .select()
@@ -200,6 +220,7 @@ export async function reconcileCheckouts() {
   for (const attempt of attempts) {
     if (Date.now() >= deadline) break;
     try {
+      requireAttemptMode(attempt, mode);
       if (
         !attempt.stripeCheckoutSessionId &&
         Date.now() > attempt.expiresAt.getTime() + 5 * 60_000
@@ -222,7 +243,9 @@ export async function reconcileCheckouts() {
         if (!found)
           await withDatabase((db) => releaseUncreatedAttempt(db, attempt.id));
       } else {
-        const session = await createOrRecoverSession(attempt);
+        const session = await createOrRecoverSession(attempt, {
+          stripe: { client: stripe, mode },
+        });
         if (
           session.status === "open" &&
           Date.now() >= attempt.expiresAt.getTime()
@@ -248,6 +271,8 @@ export async function reconcileCheckouts() {
     if (Date.now() >= deadline) break;
     try {
       if (order.stripePaymentIntentId) {
+        if (checkoutSessionMode(order.stripeCheckoutSessionId) !== mode)
+          throw new Error("Order Stripe mode mismatch");
         const intent = await stripe.paymentIntents.retrieve(
           order.stripePaymentIntentId,
           { expand: ["latest_charge"] },

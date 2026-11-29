@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { stripeClient } from "@/commerce/config";
+import { stripeClient, stripeMode } from "@/commerce/config";
 import { verifyWebhook, webhookFailureReason } from "@/commerce/webhook";
 import { applySession, recordRefund } from "@/commerce/store";
 import { withDatabase } from "@/db/client";
@@ -18,8 +18,8 @@ export async function POST(request: Request) {
   } catch {
     return new NextResponse("Invalid signature", { status: 400 });
   }
-  if (event.livemode)
-    return new NextResponse("Live events disabled", { status: 400 });
+  if (event.livemode !== (stripeMode() === "live"))
+    return new NextResponse("Stripe mode mismatch", { status: 400 });
   let stage = "event_lookup";
   try {
     const seen = await withDatabase((db) =>

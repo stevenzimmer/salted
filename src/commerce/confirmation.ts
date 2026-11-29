@@ -2,20 +2,18 @@ import "server-only";
 import { and, eq, or } from "drizzle-orm";
 import { withDatabase } from "../db/client";
 import { orders, orderItems, pickupDates } from "../db/schema";
-import { stripeClient } from "./config";
+import { stripeClient, stripeMode } from "./config";
 import { verifyConfirmationToken } from "./confirmation-token";
+import { checkoutSessionMode } from "./stripe-mode";
 export async function orderConfirmation(
   sessionId: string | undefined,
   ownerHash: string | undefined,
   emailToken?: string,
 ) {
   const emailOrderId = verifyConfirmationToken(emailToken);
-  if (
-    (!ownerHash && !emailOrderId) ||
-    !sessionId ||
-    !/^cs_test_[a-zA-Z0-9]+$/.test(sessionId)
-  )
-    return null;
+  if ((!ownerHash && !emailOrderId) || !sessionId) return null;
+  const mode = checkoutSessionMode(sessionId);
+  if (!mode || mode !== stripeMode()) return null;
   const local = await withDatabase(async (db) => {
     const [row] = await db
       .select({ order: orders, pickup: pickupDates })
@@ -40,7 +38,7 @@ export async function orderConfirmation(
   if (!local) return null;
   const session = await stripeClient().checkout.sessions.retrieve(sessionId);
   if (
-    session.livemode ||
+    session.livemode !== (mode === "live") ||
     session.client_reference_id !== local.order.id ||
     session.metadata?.order_id !== local.order.id ||
     session.amount_total !== local.order.totalCents ||

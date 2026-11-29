@@ -78,7 +78,7 @@ This work does not push or deploy the website. Neon infrastructure setup is sepa
 | `RATE_LIMIT_SECRET`                  | random 32+ chars                               | unique per environment                                            | separate random production secret           |
 | `NEXT_PUBLIC_SITE_URL`               | exact local origin/port                        | exact stable staged or preview origin                             | approved canonical production origin        |
 
-Checkout defaults to Stripe without an enable flag. The Stripe client still rejects missing or live keys; live activation requires a separately approved code change. Draft Mode keeps the local preview flow.
+Checkout defaults to Stripe and follows the mode of `STRIPE_SECRET_KEY`. Draft Mode keeps the local preview flow. Preview and local environments use sandbox credentials. Before an authorized live deployment, configure the isolated, migrated production database, live restricted key, and matching signing secret for `https://saltedfocaccia.com/api/stripe/webhook`. Review the [live launch decisions](phase-3-open-decisions.md) and [webhook event list](stripe-webhook-testing.md).
 
 Paid-checkout webhooks await confirmation emails after saving payment. Configure `RESEND_API_KEY` and `ORDER_CONFIRMATION_SECRET` before the authorized deployment; a missing confirmation secret prevents email payload creation and returns HTTP 503 even when the order is already paid. See [order email setup and recovery](order-emails.md). Do not substitute the Stripe signing secret or rotate an existing confirmation secret as a routine webhook fix, since rotation invalidates earlier order links.
 

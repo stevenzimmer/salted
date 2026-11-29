@@ -34,9 +34,6 @@ async function redirectToStripe(page: Page) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, {
     timeout: 45000,
   });
-  await expect(page.getByText("Sandbox", { exact: true }).first()).toBeVisible({
-    timeout: 30000,
-  });
 }
 test("default Stripe checkout submits the bag from the pickup step", async ({
   page,
@@ -140,6 +137,17 @@ test("unverified success URL cannot display a paid confirmation", async ({
   await expect(
     page.getByText("Your order is confirmed", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("an emailed live confirmation can open the local success route", async ({
+  page,
+}) => {
+  const href = "/order/success?session_id=cs_live_browserFixture";
+  await page.route("**/api/commerce/confirmation", (route) =>
+    route.fulfill({ json: { href } }),
+  );
+  await page.goto("/order/open#confirmation=browser-fixture");
+  await expect(page).toHaveURL((url) => url.pathname + url.search === href);
 });
 
 test("checkout rejects empty carts, changed client prices and invalid webhook signatures", async ({

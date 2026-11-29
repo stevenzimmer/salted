@@ -39,6 +39,7 @@ import {
 import { pruneRateLimitBuckets } from "../src/commerce/maintenance";
 import { deliverOrderEmails } from "../src/commerce/email";
 import type { EmailPayload } from "../src/commerce/email-types";
+import type { StripeMode } from "../src/commerce/stripe-mode";
 import { initialOrderEmailCopy } from "../scripts/migrations/order-email";
 if (
   !process.env.TEST_DATABASE_URL ||
@@ -81,6 +82,7 @@ async function fixture() {
     request = input,
     owner: string = randomUUID(),
     blackoutDates: string[] = [],
+    stripeMode?: StripeMode,
   ) =>
     dbTest((db) =>
       createCheckoutAttempt(
@@ -94,6 +96,7 @@ async function fixture() {
           metadata: {
             order_id: orderId,
             checkout_attempt_id: request.requestKey,
+            ...(stripeMode ? { stripe_mode: stripeMode } : {}),
           },
           expires_at: Math.floor(expiresAt.getTime() / 1000),
         }),
@@ -233,11 +236,15 @@ async function fixture() {
     cleanup,
   };
 }
-function session(a: Attempt, paid = true): PaymentSession {
+function session(
+  a: Attempt,
+  paid = true,
+  mode: StripeMode = "test",
+): PaymentSession {
   // Synthetic external envelope; every state change below uses real Postgres.
   return {
-    id: `cs_test_${a.id.replaceAll("-", "")}`,
-    livemode: false,
+    id: `cs_${mode}_${a.id.replaceAll("-", "")}`,
+    livemode: mode === "live",
     mode: "payment",
     client_reference_id: a.orderId,
     metadata: { order_id: a.orderId, checkout_attempt_id: a.id },
@@ -662,15 +669,17 @@ test("the Checkout service marks definite creation failures but preserves uncert
   try {
     const stripe = new Stripe("sk_test_external_boundary_only"),
       a = await f.create();
+    const dependencies = {
+      stripe: { client: stripe, mode: "test" as const },
+      database: dbTest,
+    };
     stripe.checkout.sessions.create = async () => {
       throw new Stripe.errors.StripeInvalidRequestError({
         message: "Injected invalid request",
         type: "invalid_request_error",
       });
     };
-    await assert.rejects(
-      createOrRecoverSession(a, { stripe, database: dbTest }),
-    );
+    await assert.rejects(createOrRecoverSession(a, dependencies));
     assert.equal((await f.savedAttempt(a)).status, "failed");
     const b = await f.create({ ...f.input, requestKey: randomUUID() });
     stripe.checkout.sessions.create = async () => {
@@ -678,9 +687,7 @@ test("the Checkout service marks definite creation failures but preserves uncert
         message: "Injected network loss",
       });
     };
-    await assert.rejects(
-      createOrRecoverSession(b, { stripe, database: dbTest }),
-    );
+    await assert.rejects(createOrRecoverSession(b, dependencies));
     assert.equal((await f.savedAttempt(b)).status, "creating");
     assert.equal((await f.counts()).holds, 0);
   } finally {
@@ -1025,9 +1032,11 @@ test("preference persistence shares the paid-order transaction and a failure rol
 function emailDependencies(
   a: Attempt,
   send: (payload: EmailPayload, key: string) => Promise<string>,
+  mode: StripeMode = "test",
 ) {
   return {
     database: dbTest,
+    mode,
     origin: "https://saltedfocaccia.com",
     secret: "qa-only-order-confirmation-secret-32-characters",
     copy: async () => ({
@@ -1036,13 +1045,13 @@ function emailDependencies(
     }),
     payment: async (id: string) => ({
       id,
-      livemode: false,
+      livemode: mode === "live",
       status: "succeeded" as const,
       amount: 1200,
       currency: "usd",
       latest_charge: {
         receipt_url: `https://pay.stripe.com/receipts/${a.id}`,
-        livemode: false,
+        livemode: mode === "live",
         paid: true,
         amount: 1200,
         currency: "usd",
@@ -1055,6 +1064,96 @@ const emailRows = (a: Attempt) =>
   dbTest((db) =>
     db.select().from(orderEmails).where(eq(orderEmails.orderId, a.orderId)),
   );
+
+test("live checkout persists the live Session, verifies payment and receipts, and records refunds", async () => {
+  const f = await fixture();
+  try {
+    const sandbox = await f.create();
+    const live = await f.create(
+      { ...f.input, requestKey: randomUUID() },
+      randomUUID(),
+      [],
+      "live",
+    );
+    const paid = session(live, true, "live");
+    let stripeRequests = 0;
+    const stripe = new Stripe("sk_live_synthetic_integration_only", {
+      httpClient: Stripe.createFetchHttpClient(async () => {
+        stripeRequests++;
+        return Response.json({
+          ...paid,
+          payment_status: "unpaid",
+          status: "open",
+        });
+      }),
+    });
+    const dependencies = {
+      stripe: { client: stripe, mode: "live" as const },
+      database: dbTest,
+    };
+    await assert.rejects(createOrRecoverSession(sandbox, dependencies), {
+      code: "stripe_mode_mismatch",
+    });
+    assert.equal(stripeRequests, 0);
+    assert.equal((await f.savedAttempt(sandbox)).status, "creating");
+
+    const { id } = await createOrRecoverSession(live, dependencies);
+    assert.equal(id, paid.id);
+    assert.equal(stripeRequests, 1);
+    assert.equal((await f.savedAttempt(live)).status, "open");
+    const event = f.event("checkout.session.completed");
+    await assert.rejects(
+      dbTest((db) => applySession(db, { ...paid, livemode: false }, event)),
+      { code: "session_mismatch" },
+    );
+    assert.equal((await f.savedOrder(live)).paymentStatus, "pending");
+    assert.equal(await dbTest((db) => applySession(db, paid, event)), "paid");
+    assert.equal(
+      await dbTest((db) => applySession(db, paid, event)),
+      "duplicate",
+    );
+    assert.equal((await f.savedOrder(live)).paymentStatus, "paid");
+
+    const messages: EmailPayload[] = [];
+    await deliverOrderEmails(
+      live.orderId,
+      emailDependencies(
+        live,
+        async (payload) => {
+          messages.push(payload);
+          return `synthetic-email-${messages.length}`;
+        },
+        "live",
+      ),
+    );
+    assert.equal(messages.length, 2);
+    assert.ok(
+      messages.some((payload) =>
+        payload.html.includes("/order/open#confirmation="),
+      ),
+    );
+
+    const refund = {
+      livemode: true,
+      payment_intent: paid.payment_intent,
+      currency: "usd",
+      amount: 1200,
+      refunded: true,
+    };
+    const refundEvent = f.event("charge.refunded");
+    await assert.rejects(
+      dbTest((db) =>
+        recordRefund(db, { ...refund, livemode: false }, refundEvent),
+      ),
+      /Stripe mode mismatch/,
+    );
+    assert.equal((await f.savedOrder(live)).paymentStatus, "paid");
+    await dbTest((db) => recordRefund(db, refund, refundEvent));
+    assert.equal((await f.savedOrder(live)).paymentStatus, "refunded");
+  } finally {
+    await f.cleanup();
+  }
+});
 
 test("only a verified paid transition atomically queues one email for each audience", async () => {
   const f = await fixture();

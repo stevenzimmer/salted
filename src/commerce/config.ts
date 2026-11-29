@@ -1,15 +1,27 @@
 import Stripe from "stripe";
 import { CommerceError } from "./validation";
-export function stripeClient() {
+import type { StripeMode } from "./stripe-mode";
+
+function stripeSecretKey(): string {
   const key = process.env.STRIPE_SECRET_KEY;
-  // Live activation is a separate explicitly approved launch change.
-  if (!key || !/^(sk|rk)_test_/.test(key))
+  if (!key || !/^(sk|rk)_(test|live)_\S+$/.test(key))
     throw new CommerceError(
-      "test_keys_required",
-      "Test checkout is not configured.",
+      "stripe_not_configured",
+      "Checkout is temporarily unavailable.",
       503,
     );
-  return new Stripe(key, { maxNetworkRetries: 1, timeout: 10_000 });
+  return key;
+}
+
+export function stripeMode(): StripeMode {
+  return /^(sk|rk)_live_/.test(stripeSecretKey()) ? "live" : "test";
+}
+
+export function stripeClient(): Stripe {
+  return new Stripe(stripeSecretKey(), {
+    maxNetworkRetries: 1,
+    timeout: 10_000,
+  });
 }
 export function siteOrigin() {
   const url = new URL(

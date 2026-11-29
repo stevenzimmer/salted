@@ -23,6 +23,7 @@ import { isPickupOpen } from "../lib/availability";
 import { fridayPickup } from "../lib/pickup-policy";
 import { pickupConfig } from "../data/pickup-config";
 import { recordPaidMarketingConsent } from "../marketing/preferences";
+import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
 import {
   noMarketingConsent,
   type MarketingConsentSnapshot,
@@ -53,6 +54,12 @@ export type RefundCharge = Pick<
   "livemode" | "payment_intent" | "currency" | "amount" | "refunded"
 >;
 export type Attempt = typeof checkoutAttempts.$inferSelect;
+export function attemptStripeMode(attempt: Attempt): StripeMode {
+  // Attempts saved before live Checkout used the sandbox.
+  return attempt.stripeParams.metadata?.stripe_mode === "live"
+    ? "live"
+    : "test";
+}
 export type SessionParamsFactory = (
   orderId: string,
   expiresAt: Date,
@@ -227,8 +234,10 @@ function verifySession(
   attempt: Attempt,
   order: typeof orders.$inferSelect,
 ) {
+  const mode = attemptStripeMode(attempt);
   if (
-    session.livemode ||
+    session.livemode !== (mode === "live") ||
+    checkoutSessionMode(session.id) !== mode ||
     session.mode !== "payment" ||
     session.client_reference_id !== order.id ||
     session.metadata?.order_id !== order.id ||
@@ -406,7 +415,7 @@ export async function recordRefund(
       })
       .onConflictDoNothing()
       .returning();
-    if (!inserted.length || charge.livemode) return;
+    if (!inserted.length) return;
     const intent =
       typeof charge.payment_intent === "string"
         ? charge.payment_intent
@@ -418,6 +427,11 @@ export async function recordRefund(
       .where(eq(orders.stripePaymentIntentId, intent))
       .for("update");
     if (!order) throw new Error("Refund order not yet reconciled; retry event");
+    if (
+      checkoutSessionMode(order.stripeCheckoutSessionId) !==
+      (charge.livemode ? "live" : "test")
+    )
+      throw new Error("Refund Stripe mode mismatch");
     if (
       charge.currency !== order.currency ||
       charge.amount !== order.totalCents

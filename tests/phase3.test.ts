@@ -12,7 +12,9 @@ import { priceCart } from "../src/commerce/catalog";
 import { pickupCutoff } from "../src/commerce/pickups";
 import { sessionParams } from "../src/commerce/checkout";
 import { verifyWebhook, webhookFailureReason } from "../src/commerce/webhook";
-import { stripeClient } from "../src/commerce/config";
+import { stripeClient, stripeMode } from "../src/commerce/config";
+import { checkoutSessionMode } from "../src/commerce/stripe-mode";
+import { POST as stripeWebhook } from "../src/app/api/stripe/webhook/route";
 const input = () => ({
   marketingOptIn: false,
   items: [{ productId: "bread", variantId: "loaf", quantity: 2 }],
@@ -52,14 +54,15 @@ test("webhook diagnostics classify configuration failures without exposing error
   ])
     assert.equal(webhookFailureReason(error), "processing_failed");
 });
-test("default Stripe checkout still requires configured test keys", () => {
+test("Stripe client accepts secret and restricted keys in either mode", () => {
   const before = process.env.STRIPE_SECRET_KEY;
   try {
     for (const key of [
       undefined,
       "",
-      "sk_live_unit_only",
-      "rk_live_unit_only",
+      "sk_test_",
+      "pk_live_unit_only",
+      "whsec_unit_only",
     ]) {
       if (key === undefined) delete process.env.STRIPE_SECRET_KEY;
       else process.env.STRIPE_SECRET_KEY = key;
@@ -67,18 +70,30 @@ test("default Stripe checkout still requires configured test keys", () => {
         () => stripeClient(),
         (error: unknown) =>
           error instanceof CommerceError &&
-          error.code === "test_keys_required" &&
+          error.code === "stripe_not_configured" &&
           error.status === 503,
       );
     }
-    for (const key of ["sk_test_unit_only", "rk_test_unit_only"]) {
+    for (const [key, mode] of [
+      ["sk_test_unit_only", "test"],
+      ["rk_test_unit_only", "test"],
+      ["sk_live_unit_only", "live"],
+      ["rk_live_unit_only", "live"],
+    ]) {
       process.env.STRIPE_SECRET_KEY = key;
       assert.doesNotThrow(() => stripeClient());
+      assert.equal(stripeMode(), mode);
     }
   } finally {
     if (before === undefined) delete process.env.STRIPE_SECRET_KEY;
     else process.env.STRIPE_SECRET_KEY = before;
   }
+});
+test("confirmation session IDs identify the Stripe mode and reject malformed IDs", () => {
+  assert.equal(checkoutSessionMode("cs_test_A123"), "test");
+  assert.equal(checkoutSessionMode("cs_live_A123"), "live");
+  for (const id of [null, "cs_live_", "cs_demo_A123", "cs_live_A123&other=x"])
+    assert.equal(checkoutSessionMode(id), null);
 });
 test("strict checkout input rejects money, extra dates, duplicate identities and malformed quantities", () => {
   assert.ok(checkoutInput.safeParse(input()).success);
@@ -146,6 +161,7 @@ test("Session parameters set validated prices, card payments and native customer
     priceCart(i, catalog),
     randomUUID(),
     new Date(Date.now() + 32 * 60_000),
+    "live",
   );
   assert.equal(params.mode, "payment");
   assert.deepEqual(params.allowed_payment_method_types, ["card"]);
@@ -156,7 +172,43 @@ test("Session parameters set validated prices, card payments and native customer
   assert.equal(params.shipping_address_collection, undefined);
   assert.equal(params.allow_promotion_codes, undefined);
   assert.equal(params.metadata?.pickup_date, "2026-11-20");
+  assert.equal(params.metadata?.stripe_mode, "live");
   assert.equal(params.adaptive_pricing?.enabled, false);
+});
+test("webhook route rejects valid signatures for events in the other Stripe mode", async () => {
+  const secret = "whsec_webhook_mode_unit_only";
+  const beforeKey = process.env.STRIPE_SECRET_KEY;
+  const beforeSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  try {
+    process.env.STRIPE_WEBHOOK_SECRET = secret;
+    for (const mode of ["test", "live"]) {
+      process.env.STRIPE_SECRET_KEY = `sk_${mode}_webhook_mode_unit_only`;
+      const body = JSON.stringify({
+        id: "evt_mode_unit",
+        object: "event",
+        type: "checkout.session.completed",
+        livemode: mode === "test",
+      });
+      const signature = stripeClient().webhooks.generateTestHeaderString({
+        payload: body,
+        secret,
+      });
+      const response = await stripeWebhook(
+        new Request("https://salted.example/api/stripe/webhook", {
+          method: "POST",
+          body,
+          headers: { "stripe-signature": signature },
+        }),
+      );
+      assert.equal(response.status, 400);
+      assert.equal(await response.text(), "Stripe mode mismatch");
+    }
+  } finally {
+    if (beforeKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+    else process.env.STRIPE_SECRET_KEY = beforeKey;
+    if (beforeSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+    else process.env.STRIPE_WEBHOOK_SECRET = beforeSecret;
+  }
 });
 test("Stripe signature verifier accepts signed raw bodies and rejects changed bodies and invalid/old signatures", () => {
   const before = process.env.STRIPE_SECRET_KEY;

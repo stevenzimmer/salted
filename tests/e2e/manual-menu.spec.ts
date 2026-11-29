@@ -9,7 +9,7 @@ import {
   reservations,
   processedStripeEvents,
 } from "../../src/db/schema";
-import { stripeClient } from "../../src/commerce/config";
+import { stripeClient, stripeMode } from "../../src/commerce/config";
 import { createOrRecoverSession } from "../../src/commerce/checkout";
 import { applySession } from "../../src/commerce/store";
 import { checkoutInput } from "../../src/commerce/validation";
@@ -19,6 +19,9 @@ test.describe("default Friday menu with real sandbox payments", () => {
     process.env.MANUAL_MENU_QA !== "true",
     "Run against the isolated commerce test server and actual Stripe CLI forwarding.",
   );
+  test.beforeAll(() => {
+    if (stripeMode() !== "test") throw new Error("Use sandbox Stripe keys.");
+  });
   const dbQA = <T>(fn: (db: Database) => Promise<T>) => {
     if (
       !process.env.TEST_DATABASE_URL ||
