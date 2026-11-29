@@ -1,6 +1,11 @@
 import "server-only";
 import { cache } from "react";
 import { draftMode } from "next/headers";
+import {
+  homeShareCard,
+  homeShareImagePath,
+  shareCardImage,
+} from "@/lib/og/cards";
 import { fetchContent } from "@/sanity/lib/fetch-content";
 import {
   hasCopy,
@@ -43,7 +48,12 @@ export const fixedSearchPages = {
     type: "WebPage",
     load: async () => {
       const page = (await fetchContent(HOME_QUERY, {}, published))?.page;
-      return { page, eligible: !!page, description: page?.hero?.description };
+      return {
+        page,
+        eligible: !!page,
+        description: page?.hero?.description,
+        shareImage: shareCardImage(homeShareImagePath, homeShareCard(page ?? {})),
+      };
     },
   },
   "/about": {
@@ -132,6 +142,7 @@ export const getFixedSearchPage = cache(async (path: FixedSearchPath) => {
     ...content,
     eligible: content.eligible && content.page?.seo?.noIndex !== true,
     image: "image" in content ? content.image : undefined,
+    shareImage: "shareImage" in content ? content.shareImage : undefined,
     config,
   };
 });

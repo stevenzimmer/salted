@@ -2,7 +2,11 @@ import "server-only";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ImageWithAlt, Seo } from "../../../sanity.types";
-import { homeShareImagePath, shareImageSize } from "@/lib/og/cards";
+import {
+  homeShareImagePath,
+  shareImageSize,
+  type shareCardImage,
+} from "@/lib/og/cards";
 import {
   getFixedSearchPage,
   getSearchSettings,
@@ -38,6 +42,7 @@ type PageMetadataInput = {
   description?: string | null;
   fallbackDescription?: string;
   image?: ImageWithAlt | null;
+  shareImage?: ReturnType<typeof shareCardImage>;
   article?: boolean;
 };
 
@@ -65,6 +70,7 @@ export async function pageMetadata(
   const url = canonicalUrl(input.path);
   const pageImage =
     searchImage(seo?.image) ??
+    input.shareImage ??
     searchImage(input.image) ??
     searchImage(defaults?.image) ??
     brandImage;
@@ -122,10 +128,8 @@ export async function pageMetadata(
 }
 
 export async function fixedPageMetadata(path: FixedSearchPath) {
-  const [{ page, eligible, config, description, image }] = await Promise.all([
-    getFixedSearchPage(path),
-    getSearchSettings(),
-  ]);
+  const [{ page, eligible, config, description, image, shareImage }] =
+    await Promise.all([getFixedSearchPage(path), getSearchSettings()]);
   return pageMetadata({
     path,
     eligible,
@@ -134,5 +138,6 @@ export async function fixedPageMetadata(path: FixedSearchPath) {
     description,
     fallbackDescription: config.description,
     image,
+    shareImage,
   });
 }

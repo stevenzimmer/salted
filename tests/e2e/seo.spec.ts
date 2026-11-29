@@ -118,6 +118,57 @@ test("size URLs render the selected size and ignore tracking in the canonical", 
   );
 });
 
+test("the homepage and products advertise their own rendered share cards", async ({
+  page,
+  request,
+}) => {
+  const headers = { "User-Agent": "facebookexternalhit/1.1" };
+  for (const [path, imagePath] of [
+    ["/", "/api/og/home"],
+    ["/products/classic-focaccia", "/api/og/products/classic-focaccia"],
+    ["/products/classic-sourdough", "/api/og/products/classic-sourdough"],
+  ]) {
+    const response = await request.get(path, { headers });
+    expect(response.status(), path).toBe(200);
+    const head = (await response.text()).split("</head>")[0];
+    const imageUrl = canonicalOrigin + imagePath;
+    expect(head).toContain(`property="og:image" content="${imageUrl}"`);
+    expect(head).toContain(`name="twitter:image" content="${imageUrl}"`);
+
+    const image = await request.get(imagePath, { headers });
+    expect(image.status(), imagePath).toBe(200);
+    expect(image.headers()["content-type"]).toBe("image/png");
+    const png = await image.body();
+    expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+
+    const hasPhoto = await page.evaluate(async (base64) => {
+      const artwork = new Image();
+      artwork.src = `data:image/png;base64,${base64}`;
+      await artwork.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 8;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not inspect the share card image");
+      const sampleWidth = artwork.width / 4;
+      context.drawImage(
+        artwork,
+        artwork.width - sampleWidth,
+        0,
+        sampleWidth,
+        artwork.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+      const { data } = context.getImageData(0, 0, 8, 8);
+      return data.some((channel, index) => channel !== data[index % 4]);
+    }, png.toString("base64"));
+    expect(hasPhoto, `${imagePath} should have a photo on the right`).toBe(true);
+  }
+});
+
 test("missing routes return real 404s and private routes cannot be indexed", async ({
   request,
 }) => {

@@ -3,9 +3,10 @@ import test from "node:test";
 import type { ImageWithAlt } from "../sanity.types";
 import {
   homeShareCard,
+  homeShareImagePath,
   productShareCard,
   productShareImagePath,
-  shareCardMetadata,
+  shareCardImage,
 } from "../src/lib/og/cards";
 import { products } from "./fixtures/catalog";
 
@@ -54,15 +55,13 @@ test("the homepage eyebrow adds the hero caption and location alongside the tagl
     homeShareCard({ hero: { caption: hero.caption, location: " " } }).eyebrow,
     "Bakery caption",
   );
-  assert.deepEqual(shareCardMetadata("/api/og/home", card).openGraph?.images, [
-    {
-      url: "/api/og/home",
-      width: 1200,
-      height: 630,
-      type: "image/png",
-      alt: "Salted · Bakery caption · Rocklin, CA · Hero tagline",
-    },
-  ]);
+  assert.deepEqual(shareCardImage(homeShareImagePath, card), {
+    url: "https://saltedfocaccia.com/api/og/home",
+    width: 1200,
+    height: 630,
+    type: "image/png",
+    alt: "Salted · Bakery caption · Rocklin, CA · Hero tagline",
+  });
 });
 
 test("product cards use the primary photo, the category tint, and the lowest active size price", () => {
@@ -99,28 +98,37 @@ test("product cards use the primary photo, the category tint, and the lowest act
   );
 });
 
-test("share metadata describes the image and uses the same PNG for Open Graph and Twitter", () => {
+test("product cards use the storefront photo even when its CMS alt labels it a placeholder", () => {
+  const photo = {
+    ...primaryPhoto,
+    alt: "Classic focaccia photography placeholder",
+  };
+  const product = { ...products[0], image: photo };
+  assert.equal(productShareCard(product).photo, photo);
+  assert.equal(
+    productShareCard({ ...product, image: { ...photo, alt: " " } }).photo,
+    undefined,
+  );
+});
+
+test("product share image metadata describes the PNG and uses the encoded product URL", () => {
   const product = {
     ...products[0],
     name: "Focaccia",
     shortDescription: "Rosemary and sea salt",
     image: primaryPhoto,
   };
-  const { openGraph, twitter } = shareCardMetadata(
-    productShareImagePath("rosemary & salt"),
-    productShareCard(product),
-  );
-  assert.deepEqual(openGraph?.images, [
+  assert.deepEqual(
+    shareCardImage(
+      productShareImagePath("rosemary & salt"),
+      productShareCard(product),
+    ),
     {
-      url: "/api/og/products/rosemary%20%26%20salt",
+      url: "https://saltedfocaccia.com/api/og/products/rosemary%20%26%20salt",
       width: 1200,
       height: 630,
       type: "image/png",
       alt: "Salted · Focaccia · Rosemary and sea salt · Slices of focaccia",
     },
-  ]);
-  assert.deepEqual(twitter, {
-    card: "summary_large_image",
-    images: openGraph.images,
-  });
+  );
 });

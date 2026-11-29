@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
 import type { Homepage, ImageWithAlt } from "../../../sanity.types";
 import type { Product } from "@/types/content";
 import { clean, hasText } from "@/sanity/lib/content";
 import { approvedPhoto } from "@/lib/seo/fields";
+import { canonicalUrl } from "@/lib/seo/policy";
 import { money } from "@/lib/format";
+import { getProductImage } from "@/lib/product-image";
 
 export const shareImageSize = { width: 1200, height: 630 };
 export const homeShareImagePath = "/api/og/home";
@@ -64,16 +65,13 @@ export function productShareCard(
     title: cardText(product.name),
     description: cardText(product.shortDescription),
     price,
-    photo: approvedPhoto(product.image),
+    photo: getProductImage(product).image,
     background:
       product.category === "product-category-sourdough" ? "oat" : "cream",
   };
 }
 
-export function shareCardMetadata(
-  url: string,
-  card: ShareCard,
-): Pick<Metadata, "openGraph" | "twitter"> {
+export function shareCardImage(path: string, card: ShareCard) {
   const copy =
     card.kind === "home"
       ? [card.eyebrow, card.tagline]
@@ -82,9 +80,5 @@ export function shareCardMetadata(
   const alt = ["Salted", ...copy, cardText(photoAlt)]
     .filter(hasText)
     .join(" · ");
-  const image = { url, ...shareImageSize, alt, type: "image/png" };
-  return {
-    openGraph: { images: [image] },
-    twitter: { card: "summary_large_image", images: [image] },
-  };
+  return { url: canonicalUrl(path), ...shareImageSize, alt, type: "image/png" };
 }

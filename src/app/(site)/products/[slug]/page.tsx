@@ -17,6 +17,11 @@ import { fetchContent } from "@/sanity/lib/fetch-content";
 import { PRODUCT_QUERY, RECIPES_QUERY } from "@/sanity/lib/queries";
 import { getGlobalContent } from "@/sanity/lib/data";
 import { mapProduct } from "@/sanity/lib/mappers";
+import {
+  productShareCard,
+  productShareImagePath,
+  shareCardImage,
+} from "@/lib/og/cards";
 import { pageMetadata } from "@/lib/seo/metadata";
 import {
   getSearchProduct,
@@ -44,7 +49,8 @@ export async function generateMetadata({ params }: Props) {
     getSearchProduct(slug),
     getSearchSettings(),
   ]);
-  if (!doc || !mapProduct(doc)) return { robots: noIndex };
+  const product = doc && mapProduct(doc);
+  if (!doc || !product) return { robots: noIndex };
 
   const name = searchText(doc.displayName);
   const category = searchText(doc.categoryTitle);
@@ -71,7 +77,10 @@ export async function generateMetadata({ params }: Props) {
         ? `${short} See sizes and Friday pickup options.`
         : short,
     fallbackDescription: `See details for ${title} from Salted Focaccia’s Rocklin pickup menu.`,
-    image: doc.image,
+    shareImage: shareCardImage(
+      productShareImagePath(slug),
+      productShareCard(product),
+    ),
   });
 }
 
