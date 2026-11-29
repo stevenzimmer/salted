@@ -5,6 +5,7 @@ import { orders, orderItems, pickupDates } from "../db/schema";
 import { stripeClient, stripeMode } from "./config";
 import { verifyConfirmationToken } from "./confirmation-token";
 import { checkoutSessionMode } from "./stripe-mode";
+import { checkoutPaymentComplete } from "./checkout-payment";
 export async function orderConfirmation(
   sessionId: string | undefined,
   ownerHash: string | undefined,
@@ -39,10 +40,13 @@ export async function orderConfirmation(
   const session = await stripeClient().checkout.sessions.retrieve(sessionId);
   if (
     session.livemode !== (mode === "live") ||
+    session.mode !== "payment" ||
     session.client_reference_id !== local.order.id ||
     session.metadata?.order_id !== local.order.id ||
-    session.amount_total !== local.order.totalCents ||
-    session.currency !== "usd"
+    session.amount_subtotal !== local.order.subtotalCents ||
+    session.currency !== local.order.currency ||
+    (local.order.paymentStatus !== "pending" &&
+      session.amount_total !== local.order.totalCents)
   )
     return null;
   // This read does not fulfill orders. Webhooks and manual reconciliation own writes.
@@ -50,8 +54,7 @@ export async function orderConfirmation(
     canClearCart:
       local.order.ownerHash === ownerHash && emailOrderId !== local.order.id,
     paid:
-      session.payment_status === "paid" &&
-      session.status === "complete" &&
+      checkoutPaymentComplete(session) &&
       ["paid", "partially_refunded"].includes(local.order.paymentStatus),
     ended:
       session.status === "expired" ||

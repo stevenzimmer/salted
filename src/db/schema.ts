@@ -148,7 +148,7 @@ export const orders = pgTable(
     index("orders_pickup_payment").on(t.pickupDateId, t.paymentStatus),
     check(
       "order_money",
-      sql`${t.subtotalCents} > 0 and ${t.totalCents} = ${t.subtotalCents} and ${t.currency} = 'usd'`,
+      sql`${t.subtotalCents} > 0 and ${t.totalCents} between 0 and ${t.subtotalCents} and ${t.currency} = 'usd'`,
     ),
     check(
       "order_payment_state",

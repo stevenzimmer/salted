@@ -37,6 +37,7 @@ export function sessionParams(
   return {
     mode: "payment",
     currency: "usd",
+    allow_promotion_codes: true,
     allowed_payment_method_types: ["card"],
     wallet_options: { link: { display: "never" } },
     adaptive_pricing: { enabled: false },

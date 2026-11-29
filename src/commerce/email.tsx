@@ -89,6 +89,37 @@ export function stripeReceiptUrl(value: unknown): string {
   return url.href;
 }
 
+async function orderReceiptUrl(
+  order: Pick<
+    typeof orders.$inferSelect,
+    "totalCents" | "stripePaymentIntentId" | "currency"
+  >,
+  live: boolean,
+  payment: NonNullable<Dependencies["payment"]> = (id) =>
+    stripeClient().paymentIntents.retrieve(id, { expand: ["latest_charge"] }),
+): Promise<string | undefined> {
+  if (order.totalCents === 0) return undefined;
+  if (!order.stripePaymentIntentId)
+    throw new Error("Paid order missing payment reference.");
+  const intent = await payment(order.stripePaymentIntentId);
+  const charge = intent.latest_charge;
+  if (
+    intent.livemode !== live ||
+    intent.status !== "succeeded" ||
+    intent.id !== order.stripePaymentIntentId ||
+    intent.amount !== order.totalCents ||
+    intent.currency !== order.currency ||
+    !charge ||
+    typeof charge === "string" ||
+    charge.livemode !== live ||
+    !charge.paid ||
+    charge.amount !== order.totalCents ||
+    charge.currency !== order.currency
+  )
+    throw new Error("Order receipt payment did not verify.");
+  return stripeReceiptUrl(charge.receipt_url);
+}
+
 async function claimEmail(db: Database, id: string, payload: EmailPayload) {
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -187,34 +218,10 @@ export async function deliverOrderEmails(
       .parse(
         process.env.ORDER_NOTIFICATION_EMAIL ?? "feedme@saltedfocaccia.com",
       );
-    if (!order.stripePaymentIntentId)
-      throw new Error("Paid order missing payment reference.");
-    const [editorial, intent] = await Promise.all([
+    const [editorial, receiptUrl] = await Promise.all([
       (dependencies.copy ?? fetchOrderEmailCopy)(),
-      (
-        dependencies.payment ??
-        ((id) =>
-          stripeClient().paymentIntents.retrieve(id, {
-            expand: ["latest_charge"],
-          }))
-      )(order.stripePaymentIntentId),
+      orderReceiptUrl(order, live, dependencies.payment),
     ]);
-    const charge = intent.latest_charge;
-    if (
-      intent.livemode !== live ||
-      intent.status !== "succeeded" ||
-      intent.id !== order.stripePaymentIntentId ||
-      intent.amount !== order.totalCents ||
-      intent.currency !== order.currency ||
-      !charge ||
-      typeof charge === "string" ||
-      charge.livemode !== live ||
-      !charge.paid ||
-      charge.amount !== order.totalCents ||
-      charge.currency !== order.currency
-    )
-      throw new Error("Order receipt payment did not verify.");
-    const receiptUrl = stripeReceiptUrl(charge.receipt_url);
     const origin = dependencies.origin ?? siteOrigin();
     const confirmationUrl = confirmationEmailUrl(
       order.id,

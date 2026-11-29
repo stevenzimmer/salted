@@ -83,6 +83,7 @@ async function fixture() {
     owner: string = randomUUID(),
     blackoutDates: string[] = [],
     stripeMode?: StripeMode,
+    allowPromotionCodes?: boolean,
   ) =>
     dbTest((db) =>
       createCheckoutAttempt(
@@ -92,6 +93,7 @@ async function fixture() {
         priceCart(request, catalog),
         (orderId, expiresAt) => ({
           mode: "payment",
+          allow_promotion_codes: allowPromotionCodes,
           client_reference_id: orderId,
           metadata: {
             order_id: orderId,
@@ -251,6 +253,11 @@ function session(
     currency: "usd",
     amount_total: 1200,
     amount_subtotal: 1200,
+    total_details: {
+      amount_discount: 0,
+      amount_shipping: 0,
+      amount_tax: 0,
+    },
     payment_status: paid ? "paid" : "unpaid",
     status: paid ? "complete" : "expired",
     payment_intent: `pi_qa_${a.id}`,
@@ -556,6 +563,68 @@ test("mismatched totals roll back event IDs and fulfillment so a valid retry can
     );
     await dbTest((db) => applySession(db, session(a), event));
     assert.equal((await f.savedOrder(a)).paymentStatus, "paid");
+  } finally {
+    await f.cleanup();
+  }
+});
+test("Stripe discounts settle only enabled checkouts and refunds use the amount charged", async () => {
+  const f = await fixture();
+  try {
+    const legacy = await f.create();
+    const a = await f.create(
+      { ...f.input, requestKey: randomUUID() },
+      undefined,
+      [],
+      "test",
+      true,
+    );
+    const discount = {
+      amount_total: 900,
+      total_details: {
+        amount_discount: 300,
+        amount_shipping: 0,
+        amount_tax: 0,
+      },
+    };
+    await assert.rejects(
+      dbTest((db) => applySession(db, { ...session(legacy), ...discount })),
+      /does not match the local order/,
+    );
+    const discounted = { ...session(a), ...discount };
+    await dbTest((db) =>
+      applySession(db, {
+        ...discounted,
+        status: "open",
+        payment_status: "unpaid",
+      }),
+    );
+    assert.equal((await f.savedOrder(a)).totalCents, 1200);
+    assert.equal(await dbTest((db) => applySession(db, discounted)), "paid");
+    const order = await f.savedOrder(a);
+    assert.equal(order.subtotalCents, 1200);
+    assert.equal(order.totalCents, 900);
+    assert.equal(
+      await dbTest((db) => applySession(db, session(a, false))),
+      "already_paid",
+    );
+    await assert.rejects(
+      dbTest((db) => applySession(db, session(a))),
+      /does not match the local order/,
+    );
+    await dbTest((db) =>
+      recordRefund(
+        db,
+        {
+          livemode: false,
+          payment_intent: discounted.payment_intent,
+          currency: "usd",
+          amount: 900,
+          refunded: true,
+        },
+        f.event("charge.refunded"),
+      ),
+    );
+    assert.equal((await f.savedOrder(a)).paymentStatus, "refunded");
   } finally {
     await f.cleanup();
   }
@@ -1064,6 +1133,50 @@ const emailRows = (a: Attempt) =>
   dbTest((db) =>
     db.select().from(orderEmails).where(eq(orderEmails.orderId, a.orderId)),
   );
+
+test("a completed full discount confirms the order and sends both emails without a Stripe receipt", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.create(f.input, undefined, [], "test", true);
+    const free: PaymentSession = {
+      ...session(a),
+      amount_total: 0,
+      total_details: {
+        amount_discount: 1200,
+        amount_shipping: 0,
+        amount_tax: 0,
+      },
+      payment_status: "no_payment_required",
+      payment_intent: null,
+    };
+    await dbTest((db) => applySession(db, { ...free, status: "open" }));
+    assert.equal((await f.savedOrder(a)).paymentStatus, "pending");
+    await dbTest((db) =>
+      applySession(db, free, f.event("checkout.session.completed")),
+    );
+    const order = await f.savedOrder(a);
+    assert.equal(order.orderStatus, "confirmed");
+    assert.equal(order.totalCents, 0);
+    assert.equal(order.stripePaymentIntentId, null);
+    const messages: EmailPayload[] = [];
+    await deliverOrderEmails(a.orderId, {
+      ...emailDependencies(a, async (payload) => {
+        messages.push(payload);
+        return `qa-free-${messages.length}`;
+      }),
+      payment: async () => {
+        throw new Error("A no-cost order has no PaymentIntent");
+      },
+    });
+    assert.equal(messages.length, 2);
+    for (const message of messages) {
+      assert.match(message.text, /^Order total: \$0\s*$/m);
+      assert.doesNotMatch(message.html, /pay\.stripe\.com\/receipts/);
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
 
 test("live checkout persists the live Session, verifies payment and receipts, and records refunds", async () => {
   const f = await fixture();

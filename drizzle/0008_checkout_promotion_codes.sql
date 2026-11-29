@@ -1,0 +1,2 @@
+ALTER TABLE "orders" DROP CONSTRAINT "order_money";--> statement-breakpoint
+ALTER TABLE "orders" ADD CONSTRAINT "order_money" CHECK ("orders"."subtotal_cents" > 0 and "orders"."total_cents" between 0 and "orders"."subtotal_cents" and "orders"."currency" = 'usd');

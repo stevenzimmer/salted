@@ -24,6 +24,7 @@ import { fridayPickup } from "../lib/pickup-policy";
 import { pickupConfig } from "../data/pickup-config";
 import { recordPaidMarketingConsent } from "../marketing/preferences";
 import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
+import { checkoutPaymentComplete, checkoutTotal } from "./checkout-payment";
 import {
   noMarketingConsent,
   type MarketingConsentSnapshot,
@@ -39,6 +40,7 @@ export type PaymentSession = Pick<
   | "currency"
   | "amount_total"
   | "amount_subtotal"
+  | "total_details"
   | "payment_status"
   | "status"
   | "payment_intent"
@@ -233,8 +235,13 @@ function verifySession(
   session: PaymentSession,
   attempt: Attempt,
   order: typeof orders.$inferSelect,
-) {
+): number {
   const mode = attemptStripeMode(attempt);
+  const total = checkoutTotal(
+    session,
+    order.subtotalCents,
+    attempt.stripeParams.allow_promotion_codes === true,
+  );
   if (
     session.livemode !== (mode === "live") ||
     checkoutSessionMode(session.id) !== mode ||
@@ -245,14 +252,17 @@ function verifySession(
     (attempt.stripeCheckoutSessionId &&
       attempt.stripeCheckoutSessionId !== session.id) ||
     session.currency !== order.currency ||
-    session.amount_total !== order.totalCents ||
-    session.amount_subtotal !== order.subtotalCents
+    total === null ||
+    (order.paymentStatus !== "pending" &&
+      checkoutPaymentComplete(session) &&
+      total !== order.totalCents)
   )
     throw new CommerceError(
       "session_mismatch",
       "Stripe Session does not match the local order.",
       500,
     );
+  return total;
 }
 export async function applySession(
   db: Database,
@@ -287,7 +297,7 @@ export async function applySession(
       .where(eq(orders.id, attempt.orderId))
       .for("update");
     if (!order) throw new Error("Checkout has no order");
-    verifySession(session, attempt, order);
+    const total = verifySession(session, attempt, order);
     if (!attempt.stripeCheckoutSessionId) {
       await tx
         .update(checkoutAttempts)
@@ -299,7 +309,7 @@ export async function applySession(
         .where(eq(orders.id, order.id));
     }
     if (order.paymentStatus !== "pending") return "already_paid";
-    if (session.payment_status === "paid" && session.status === "complete") {
+    if (checkoutPaymentComplete(session)) {
       if (attempt.status === "expired" || attempt.status === "failed")
         throw new CommerceError(
           "payment_after_release",
@@ -314,14 +324,17 @@ export async function applySession(
       const intent =
         typeof session.payment_intent === "string"
           ? session.payment_intent
-          : session.payment_intent?.id;
-      if (!intent || !session.customer_details?.email)
-        throw new Error("Paid checkout missing payment or customer details");
+          : (session.payment_intent?.id ?? null);
+      if ((total > 0 && !intent) || !session.customer_details?.email)
+        throw new Error(
+          "Completed checkout missing payment or customer details",
+        );
       await tx
         .update(orders)
         .set({
           paymentStatus: "paid",
           orderStatus: "confirmed",
+          totalCents: total,
           stripePaymentIntentId: intent,
           customerName: session.customer_details.name,
           customerEmail: session.customer_details.email,

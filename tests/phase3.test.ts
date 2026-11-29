@@ -170,7 +170,7 @@ test("Session parameters set validated prices, card payments and native customer
   assert.equal(params.customer_creation, "always");
   assert.equal(params.line_items?.[0].price_data?.unit_amount, 1250);
   assert.equal(params.shipping_address_collection, undefined);
-  assert.equal(params.allow_promotion_codes, undefined);
+  assert.equal(params.allow_promotion_codes, true);
   assert.equal(params.metadata?.pickup_date, "2026-11-20");
   assert.equal(params.metadata?.stripe_mode, "live");
   assert.equal(params.adaptive_pricing?.enabled, false);
