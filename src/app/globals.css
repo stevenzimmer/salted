@@ -912,16 +912,17 @@ img {
   letter-spacing: -0.02em;
 }
 .reviews-grid figcaption {
-  margin-top: 24px;
-  font-size: 11px;
+  margin-top: 12px;
+  font-size: 19px;
+  font-weight: 600;
 }
-.reviews-grid figcaption span {
+/* .reviews-grid figcaption span {
   display: block;
   margin-top: 8px;
   color: #6d6259;
   font-size: 9px;
   line-height: 1.6;
-}
+} */
 .draft-pill {
   display: inline-block;
   width: fit-content;
@@ -1030,7 +1031,7 @@ img {
   display: inline-flex;
   min-height: 33px;
   align-items: center;
-  font-size: 12px;
+  font-size: 14px;
 }
 .footer-nav a:hover,
 .footer-bottom a:hover {
@@ -1052,11 +1053,8 @@ img {
   gap: 25px;
   border-top: 1px solid #29252130;
   color: #6d6259;
-  font-size: 10px;
-  line-height: 1.6;
-}
-.preview-label {
-  font-style: italic;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .page-intro {
   max-width: 920px;
@@ -2096,10 +2094,6 @@ img {
     gap: 15px;
     padding-block: 25px;
   }
-  .footer-bottom .preview-label {
-    order: 3;
-    width: 100%;
-  }
   .page-intro {
     padding-top: 50px;
     padding-bottom: 40px;
@@ -2310,9 +2304,9 @@ img {
   .reviews-grid blockquote {
     font-size: 21px;
   }
-  .reviews-grid figcaption {
+  /* .reviews-grid figcaption {
     margin-top: 17px;
-  }
+  } */
   .recipe-grid {
     gap: 38px;
   }

@@ -99,7 +99,6 @@ export function SiteFooter({ settings }: { settings: SiteSettings | null }) {
               {hasText(b.domain) ? <> · {b.domain}</> : null}
             </p>
           ) : null}
-          <Text className="preview-label" value={b?.previewLabel} />
           {hasText(n?.privacy) || hasText(n?.terms) ? (
             <div className="flex gap-6">
               {hasText(n?.privacy) ? (
