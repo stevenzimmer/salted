@@ -1,16 +1,14 @@
 import {
-  hasProductCardContent,
-  hasRecipeCardContent,
+  hasProductCardContent
 } from "@/sanity/lib/card-content";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { ProductPurchase } from "@/components/commerce/product-purchase";
 import { ProductUnavailable } from "@/components/commerce/product-unavailable";
 import { ProductDetailLayout } from "@/components/commerce/product-images";
 import { ProductSelectionProvider } from "@/components/commerce/product-selection";
 import { ProductCard } from "@/components/commerce/product-card";
-import { RecipeCard } from "@/components/recipes/recipe-card";
 import { Text } from "@/components/cms/text";
 import { CmsImage } from "@/components/cms/image";
 import { SectionHeading } from "@/components/content/section-heading";
@@ -18,7 +16,7 @@ import { money } from "@/lib/format";
 import { fetchContent } from "@/sanity/lib/fetch-content";
 import { PRODUCT_QUERY, RECIPES_QUERY } from "@/sanity/lib/queries";
 import { getGlobalContent } from "@/sanity/lib/data";
-import { mapProduct, mapRecipe } from "@/sanity/lib/mappers";
+import { mapProduct } from "@/sanity/lib/mappers";
 import { pageMetadata } from "@/lib/seo/metadata";
 import {
   getSearchProduct,
@@ -134,10 +132,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
     product.active && typeof size === "string"
       ? activeVariants.find((option) => option.id === size)
       : undefined;
-  const relatedRecipes = (recipeDocs ?? [])
-    .filter((recipe) => product.relatedRecipeIds.includes(recipe._id))
-    .map(mapRecipe)
-    .filter(hasRecipeCardContent);
+  // const relatedRecipes = (recipeDocs ?? [])
+  //   .filter((recipe) => product.relatedRecipeIds.includes(recipe._id))
+  //   .map(mapRecipe)
+  //   .filter(hasRecipeCardContent);
   const relatedProducts = products.filter(
     (other) =>
       product.relatedProductIds.includes(other._id) &&
@@ -147,14 +145,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
     product.ingredients.length ||
     product.allergens.length ||
     product.dietaryLabels.length;
-  const storage =
-    hasText(product.storageSummary) ||
-    hasText(product.reheatingSummary) ||
-    hasText(c?.storageBody) ||
-    hasText(c?.storageCta);
-  const pickup = hasText(c?.pickupBody) || hasText(c?.pickupCta);
-  const showStorage = storage && hasText(c?.storageHeading);
-  const showPickup = pickup && hasText(c?.pickupHeading);
+  // const storage =
+  //   hasText(product.storageSummary) ||
+  //   hasText(product.reheatingSummary) ||
+  //   hasText(c?.storageBody) ||
+  //   hasText(c?.storageCta);
+  // const pickup = hasText(c?.pickupBody) || hasText(c?.pickupCta);
+  // const showStorage = storage && hasText(c?.storageHeading);
+  // const showPickup = pickup && hasText(c?.pickupHeading);
   const gallery = product.gallery?.filter(hasImage) ?? [];
   const copy =
     [
@@ -165,9 +163,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ].some(hasText) ||
     product.variants.length ||
     (!product.active && hasCopy(commerce?.inactiveProduct)) ||
-    food ||
-    showStorage ||
-    showPickup;
+    food
   return (
     <div className="shell">
       <ProductStructuredData slug={slug} />
@@ -219,9 +215,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               ) : (
                 <ProductUnavailable copy={commerce?.inactiveProduct} />
               )}
-              {(food && hasText(c?.foodSummary)) ||
-              showStorage ||
-              showPickup ? (
+              {food && hasText(c?.foodSummary) ? (
                 <div className="product-information">
                   {food && hasText(c?.foodSummary) ? (
                     <details>
@@ -259,7 +253,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                       </div>
                     </details>
                   ) : null}
-                  {showStorage ? (
+                  {/* {showStorage ? (
                     <details>
                       <summary>{c?.storageHeading}</summary>
                       <div className="detail-content">
@@ -291,7 +285,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                         ) : null}
                       </div>
                     </details>
-                  ) : null}
+                  ) : null} */}
                 </div>
               ) : null}
             </div>
