@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPickupSchedule } from "../src/commerce/schedule-model";
+import { buildPickupSchedule as buildSchedule } from "../src/commerce/schedule-model";
 import {
   nextMenuPickup,
   pickupDateForCart,
   validPickupDates,
 } from "../src/lib/availability";
-import { blackoutDatesInput, pickupCutoff } from "../src/lib/pickup-policy";
+import { pickupCalendarInput, pickupCutoff } from "../src/lib/pickup-policy";
 import { scheduleInput } from "../src/lib/schedule-validation";
 import type { Catalog } from "../src/commerce/catalog";
 
@@ -24,6 +24,15 @@ const catalog: Catalog = [
 ];
 const cart = [{ productId: "bread", variantId: "loaf", quantity: 20 }];
 const now = new Date("2026-11-07T19:00:00Z");
+const buildPickupSchedule = (
+  catalog: Catalog,
+  blackoutDates: unknown,
+  extraPickupDates?: unknown,
+) =>
+  buildSchedule(
+    catalog,
+    pickupCalendarInput.parse({ blackoutDates, extraPickupDates }),
+  );
 
 test("the menu shows the first orderable Friday and hides dates without offerings", () => {
   const schedule = buildPickupSchedule(catalog, ["2026-11-20", "2026-11-27"]);
@@ -77,6 +86,38 @@ test("published blackouts close only their dates; clearing the list reopens them
   );
 });
 
+test("extra weekdays are ordered with Fridays, deduplicated, and subject to blackouts and cutoff", () => {
+  const schedule = scheduleInput.parse(
+    buildPickupSchedule(
+      catalog,
+      ["2026-11-12"],
+      ["2098-01-04", "2026-11-10", "2026-11-12", "2026-11-13", "2026-11-10"],
+    ),
+  );
+  assert.deepEqual(
+    validPickupDates(cart, schedule, now)
+      .slice(0, 3)
+      .map(({ date }) => date),
+    ["2026-11-10", "2026-11-13", "2026-11-20"],
+  );
+  assert.equal(nextMenuPickup(schedule, now)?.date, "2026-11-10");
+  assert.equal(
+    nextMenuPickup(schedule, pickupCutoff("2026-11-10"))?.date,
+    "2026-11-13",
+  );
+  assert.equal(pickupDateForCart(cart, schedule, "2026-11-12", now), undefined);
+  assert.ok(pickupDateForCart(cart, schedule, "2098-01-04", now));
+  assert.equal(
+    pickupDateForCart(
+      cart,
+      buildPickupSchedule(catalog, [], null),
+      "2026-11-10",
+      now,
+    ),
+    undefined,
+  );
+});
+
 test("recurring dates enforce the complete active cart and per-line limit, with no inventory caps", () => {
   const schedule = buildPickupSchedule(catalog, []);
   for (const items of [
@@ -115,15 +156,9 @@ test("Wednesday Pacific cutoff is enforced at the exact instant across DST", () 
 });
 
 test("malformed stored CMS dates and recurring wire data fail closed", () => {
-  for (const dates of [
-    ["2026-11-12"],
-    ["2026-02-30"],
-    [null],
-    "2026-11-13",
-    {},
-  ]) {
-    assert.equal(blackoutDatesInput.safeParse(dates).success, false);
+  for (const dates of [["2026-02-30"], [null], "2026-11-13", {}]) {
     assert.throws(() => buildPickupSchedule(catalog, dates));
+    assert.throws(() => buildPickupSchedule(catalog, [], dates));
     assert.equal(
       scheduleInput.safeParse({
         dates: [],
@@ -132,5 +167,25 @@ test("malformed stored CMS dates and recurring wire data fail closed", () => {
       }).success,
       false,
     );
+  }
+});
+
+test("extra Tuesday pickups use the Sunday evening offset on DST transition days", () => {
+  const days = [
+    ["2027-03-16", "2027-03-15T06:59:59.000Z"],
+    ["2027-11-09", "2027-11-08T07:59:59.000Z"],
+  ];
+  const schedule = buildPickupSchedule(
+    catalog,
+    [],
+    days.map(([day]) => day),
+  );
+  for (const [day, expectedCutoff] of days) {
+    const cutoff = pickupCutoff(day);
+    assert.equal(cutoff.toISOString(), expectedCutoff);
+    assert.ok(
+      pickupDateForCart(cart, schedule, day, new Date(cutoff.getTime() - 1)),
+    );
+    assert.equal(pickupDateForCart(cart, schedule, day, cutoff), undefined);
   }
 });

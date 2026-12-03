@@ -46,7 +46,6 @@ export const pickupDates = pgTable(
   (t) => [
     uniqueIndex("pickup_date_unique").on(t.date),
     uniqueIndex("pickup_menu_unique").on(t.sanityMenuId),
-    check("pickup_friday", sql`extract(isodow from ${t.date}) = 5`),
     check("pickup_window", sql`${t.startTime} < ${t.endTime}`),
     check(
       "pickup_configuration_source",

@@ -1,6 +1,6 @@
-# Pickup Fridays and CMS blackout dates
+# Pickup dates and ordering deadlines
 
-Future Fridays are available by default before their Wednesday 11:59:59 PM Pacific cutoff. Pickup stays 2–6pm PT. Published active products and active sizes form the menu, without stock caps. Customers can build a bag independently of pickup eligibility, subject to the existing 20-unit-per-line limit.
+Fridays are available by default and editors can publish extra dates on any day of the week. Each pickup closes to new orders two calendar days earlier at 11:59 pm Pacific. Pickup stays 2–6 pm Pacific. Published active products and sizes form the menu without stock caps. Customers can build a bag independently of pickup eligibility, subject to the existing 20-unit-per-line limit.
 
 Product cards and detail pages initially show the product's main CMS image with no size selected. Customers must select an active size before adding to their bag. Selecting a size shows its optional image; missing or invalid size images use the product's main image. Cleared main images leave no initial image box. Size selection and add-to-bag remain independent of pickup-date availability.
 
@@ -8,15 +8,15 @@ Product cards and detail pages initially show the product's main CMS image with 
 
 ## Content manager workflow
 
-Open **Studio → Pickup Info → Pickup blackout dates**. Add a date with its calendar picker, then **Publish** to close that Friday to new checkouts. Only valid Fridays are accepted; duplicate entries are rejected. Remove a date and publish to reopen it. An absent or cleared list means no blackout dates. Draft changes never close published checkout dates. Blackouts apply to the whole order, not individual products or sizes.
+Open **Studio → Pickup Info**. Add a date under **Extra pickup dates** and publish to offer it. Use **Pickup blackout dates** to close a default Friday or an extra date to new orders. If a date appears in both lists, the blackout wins. Clear a blackout and publish to restore a default Friday or a date still listed as extra. Draft changes take effect when published.
 
-The storefront receives its published schedule from the server without CDN/Next caches. The cart uses that schedule directly, without browser polling or refreshes on focus, bag opening, or checkout errors. Reloading the page reads the latest schedule; server checkout independently validates current published blackouts, catalog activation and cutoffs before creating a new attempt. A Friday blacked out after page load can remain selectable in that page, but new checkout rejects it without clearing the bag. All other future Fridays remain selectable, with no artificial final calendar month. Past dates, other weekdays, cutoffs, inactive offerings and invalid quantities remain unavailable. Server schedule fetch failures fail closed while keeping the calendar visible.
+The announcement bar and **Pickup Info** page show the deadline for the earliest pickup that still accepts orders. The bar visibility switch is in **Site Settings → Announcement bar**. An open tab refreshes its storefront data at the cutoff. Checkout validates the current published schedule and active catalog before creating a new attempt. If a date closes after a customer opens the calendar, checkout rejects the date and preserves the bag. Calendar navigation can find future eligible dates beyond the initial window.
 
 ## Transactional ownership and rollout
 
-Sanity owns the blackout list and active catalog, never orders or inventory. Postgres stores only dates needed for orders. New checkout validates the current published catalog, prices and blackout list, inserts the chosen date if absent, and locks its stored details inside the order transaction. Concurrent first checkouts share one date. No stock, hold, menu or pre-opened Friday rows are required.
+Sanity owns the pickup calendar and active catalog. Postgres owns orders and their saved pickup details. New checkout validates the current published catalog, prices and calendar, inserts the chosen date if absent, and locks its details inside the order transaction. Concurrent first checkouts share one date.
 
-Existing pickup source/enabled flags are historical and no longer gate ordering. Existing hours/timezone/cutoff commitments are preserved; conflicting details reject a new checkout for operator review. The existing database schema is sufficient; no database migration or bulk date rewrite is needed. Generated Sanity schema/types include the new optional field; no CMS seed/migration or document mutation is needed. Editors can add blackouts after the updated Studio is available.
+Apply the Drizzle migration that drops the Friday-only pickup constraint before deploying the code that accepts extra dates. The migration preserves saved dates, orders, hours and cutoffs. Before publishing extra dates, clear the legacy Wednesday deadline from **Pickup Info → When → Body** and review Friday-specific instructions on the pickup page, homepage and in checkout. Keep any general pickup guidance in the editorial fields. The old announcement message is retained in Sanity as a hidden field.
 
 Manual `commerce:pickup open/close` writes are retired and return guidance to Studio. `npm run commerce:pickup -- list` only inspects stored order dates; it is not the offered calendar. This rule supersedes the earlier manual-Friday launch decision.
 
@@ -24,7 +24,7 @@ A blackout affects new checkout creation after its published read. Sanity public
 
 ## Verification
 
-`npm test` covers default-open Fridays, distant future dates, cleared/absent/invalid blackout lists, whole-cart activation, quantities, and exact Pacific/DST cutoffs. `npm run test:integration` uses only a separate migrated `TEST_DATABASE_URL` for concurrent lazy date creation, blackout rejection, retry commitment preservation, stored-detail locking, legacy holds and payment/consent regressions. Stripe envelopes in this suite are synthetic.
+`npm test` covers default Fridays, extra dates, blackout precedence, whole-cart activation, and exact Pacific cutoffs across DST. `npm run test:integration` uses a separate migrated `TEST_DATABASE_URL` to check lazy date creation, including extra dates, and preservation of saved commitments. Stripe envelopes in this suite are synthetic.
 
 The mobile browser regression is `tests/e2e/pickup-blackouts.spec.ts`: it checks the actual availability API uses recurring rules, navigates six months forward using the server-provided schedule, and verifies that focus, the former polling interval and a simulated checkout rejection make no browser availability requests. `tests/e2e/variant-selection.spec.ts` checks size selection and bag quantities before choosing a pickup date. These tests do not change shared CMS content or create payments. Unit tests retain empty-schedule and blackout coverage.
 

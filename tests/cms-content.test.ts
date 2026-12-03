@@ -21,6 +21,7 @@ import { RichText } from "../src/components/cms/rich-text";
 import { Hero } from "../src/components/home/hero";
 import { imageAnnotation } from "../src/components/cms/image";
 import { AnnouncementBar } from "../src/components/layout/announcement-bar";
+import { scheduledPickup } from "../src/lib/pickup-policy";
 import { mapProduct } from "../src/sanity/lib/mappers";
 import { hasProductCardContent } from "../src/sanity/lib/card-content";
 import { normalizeCart, resolveCart } from "../src/lib/cart";
@@ -242,7 +243,7 @@ test("the hero can display gallery photos alone and drops an entirely cleared ga
     "",
   );
 });
-test("an entirely cleared hero and announcement have no section, padding, or ornaments", () => {
+test("a cleared hero and an announcement without a pickup have no wrapper or ornaments", () => {
   assert.equal(
     renderToStaticMarkup(
       createElement(Hero, {
@@ -266,6 +267,34 @@ test("an entirely cleared hero and announcement have no section, padding, or orn
   assert.equal(
     hasCopy({ _type: "object", heading: encoded(" "), enabled: true }),
     false,
+  );
+});
+
+test("the enabled announcement displays the next order deadline", () => {
+  const pickup = scheduledPickup("2027-03-16", {
+    blackoutDates: [],
+    extraPickupDates: ["2027-03-16"],
+  });
+  const enabled = { ...settings(), announcementEnabled: true };
+  const html = renderToStaticMarkup(
+    createElement(AnnouncementBar, {
+      settings: enabled,
+      pickup,
+    }),
+  );
+  assert.match(html, /Next pickup orders close/);
+  assert.match(
+    html,
+    /<time dateTime="2027-03-15T06:59:59.000Z">Sunday, March 14 at 11:59 pm<\/time>/,
+  );
+  assert.equal(
+    renderToStaticMarkup(
+      createElement(AnnouncementBar, {
+        settings: { ...enabled, announcementEnabled: false },
+        pickup,
+      }),
+    ),
+    "",
   );
 });
 test("empty variant labels are removed; valid labels and integer cent prices are preserved", () => {

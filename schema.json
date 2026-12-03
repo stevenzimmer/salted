@@ -3339,6 +3339,16 @@
         },
         "optional": false
       },
+      "extraPickupDates": {
+        "type": "objectAttribute",
+        "value": {
+          "type": "array",
+          "of": {
+            "type": "string"
+          }
+        },
+        "optional": true
+      },
       "blackoutDates": {
         "type": "objectAttribute",
         "value": {
@@ -4203,6 +4213,29 @@
         },
         "optional": true
       },
+      "announcementEnabled": {
+        "type": "objectAttribute",
+        "value": {
+          "type": "boolean"
+        },
+        "optional": true
+      },
+      "announcement": {
+        "type": "objectAttribute",
+        "value": {
+          "type": "object",
+          "attributes": {
+            "text": {
+              "type": "objectAttribute",
+              "value": {
+                "type": "string"
+              },
+              "optional": true
+            }
+          }
+        },
+        "optional": true
+      },
       "brand": {
         "type": "objectAttribute",
         "value": {
@@ -4353,29 +4386,6 @@
               "optional": true
             },
             "shortLocation": {
-              "type": "objectAttribute",
-              "value": {
-                "type": "string"
-              },
-              "optional": true
-            }
-          }
-        },
-        "optional": true
-      },
-      "announcementEnabled": {
-        "type": "objectAttribute",
-        "value": {
-          "type": "boolean"
-        },
-        "optional": true
-      },
-      "announcement": {
-        "type": "objectAttribute",
-        "value": {
-          "type": "object",
-          "attributes": {
-            "text": {
               "type": "objectAttribute",
               "value": {
                 "type": "string"

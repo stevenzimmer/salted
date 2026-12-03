@@ -39,7 +39,7 @@ export function PickupDatePicker({
       <p className="sr-only" role="status">
         {selected
           ? `Selected ${pickupLabel(selected)}`
-          : "Choose an available Friday for your complete order."}
+          : "Choose an available pickup date for your complete order."}
       </p>
     </div>
   );

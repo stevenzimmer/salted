@@ -37,7 +37,7 @@ async function main() {
         console.log(JSON.stringify(await withDatabase(listPickupDates)));
       else
         throw new Error(
-          "All future Fridays open by default. Publish blackout dates in Studio → Pickup Info. Use commerce:pickup -- list only to inspect stored order dates.",
+          "Fridays open by default. Publish extra pickup dates and blackout dates in Studio → Pickup Info. Use commerce:pickup -- list to inspect stored order dates.",
         );
     } else if (command === "prune-rate-limits") {
       const removedRateLimitBuckets = await withDatabase((db) =>
@@ -195,7 +195,7 @@ async function main() {
       command === "pickup" && error instanceof CommerceError
         ? error.message
         : command === "pickup" && error instanceof z.ZodError
-          ? "Choose a valid Friday in YYYY-MM-DD format. Use commerce:pickup -- list | open YYYY-MM-DD | close YYYY-MM-DD."
+          ? "Use commerce:pickup -- list to inspect stored order dates."
           : `Commerce ${command} failed. Verify credentials, migration state and service connectivity.`,
     );
     process.exitCode = 1;

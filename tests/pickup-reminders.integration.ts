@@ -28,9 +28,9 @@ if (
 const database = <T>(operation: (db: Database) => Promise<T>) =>
   withDatabase(operation, testUrl);
 let index = 0;
-async function fixture() {
+async function fixture(weekday = 5) {
   const date = new Date("2090-01-01T12:00:00Z");
-  while (date.getUTCDay() !== 5) date.setUTCDate(date.getUTCDate() + 1);
+  while (date.getUTCDay() !== weekday) date.setUTCDate(date.getUTCDate() + 1);
   date.setUTCDate(date.getUTCDate() + index++ * 7);
   const day = date.toISOString().slice(0, 10);
   const now = new Date(`${day}T09:00:00-08:00`);
@@ -128,7 +128,7 @@ async function fixture() {
 }
 
 test("reminders select only today's reconciled paid/partially-refunded confirmed orders, regardless of newsletter opt-in", async () => {
-  const f = await fixture();
+  const f = await fixture(2);
   try {
     await f.create();
     await f.create({ paymentStatus: "partially_refunded" });
@@ -149,16 +149,14 @@ test("reminders select only today's reconciled paid/partially-refunded confirmed
       assert.match(payload.text, /4528 Mountaingate/);
       assert.match(payload.text, /\$24/);
     }
-    const otherWeek = new Date(f.now);
-    otherWeek.setUTCDate(otherWeek.getUTCDate() + 7);
-    assert.equal(
-      (
-        await deliverPickupReminders({
-          ...f.dependencies,
-          now: () => otherWeek,
-        })
-      ).sent,
-      0,
+    const otherDay = new Date(f.now);
+    otherDay.setUTCDate(otherDay.getUTCDate() + 1);
+    assert.deepEqual(
+      await deliverPickupReminders({
+        ...f.dependencies,
+        now: () => otherDay,
+      }),
+      { sent: 0, failed: 0, remaining: 0, needsReview: 0, skipped: false },
     );
     assert.equal((await deliverPickupReminders(f.dependencies)).sent, 0);
     assert.equal((await f.saved()).length, 2);

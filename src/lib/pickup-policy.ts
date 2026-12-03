@@ -3,13 +3,19 @@ import { pickupConfig } from "../data/pickup-config";
 import { pacificCutoff, pacificToday } from "../data/pickup-dates";
 import type { PickupDate } from "../types/content";
 
-export const pickupDayInput = z.iso
-  .date()
-  .refine(
-    (day) => new Date(`${day}T12:00:00Z`).getUTCDay() === pickupConfig.weekday,
-    "Choose a Friday.",
-  );
-export const blackoutDatesInput = z.array(pickupDayInput).max(500);
+export const pickupDayInput = z.iso.date();
+export const pickupDateListInput = z.array(pickupDayInput).max(500);
+export const pickupCalendarInput = z.object({
+  blackoutDates: pickupDateListInput.nullish().transform((days) => days ?? []),
+  extraPickupDates: pickupDateListInput
+    .nullish()
+    .transform((days) => days ?? []),
+});
+export type PickupCalendar = z.output<typeof pickupCalendarInput>;
+
+export function isDefaultPickupDay(day: string): boolean {
+  return new Date(`${day}T12:00:00Z`).getUTCDay() === pickupConfig.weekday;
+}
 
 export function pickupCutoff(day: string): Date {
   const cutoff = new Date(`${pickupDayInput.parse(day)}T12:00:00Z`);
@@ -17,33 +23,44 @@ export function pickupCutoff(day: string): Date {
   return new Date(pacificCutoff(cutoff.toISOString().slice(0, 10)));
 }
 
-export function fridayPickup(
+export function scheduledPickup(
   day: string,
-  blackoutDates: readonly string[],
+  calendar: PickupCalendar,
 ): PickupDate | undefined {
-  if (!pickupDayInput.safeParse(day).success) return undefined;
+  if (
+    !pickupDayInput.safeParse(day).success ||
+    calendar.blackoutDates.includes(day)
+  )
+    return undefined;
+  if (!isDefaultPickupDay(day) && !calendar.extraPickupDates.includes(day))
+    return undefined;
   return {
     id: day,
     date: day,
     pickupStart: pickupConfig.start,
     pickupEnd: pickupConfig.end,
     orderCutoff: pickupCutoff(day).toISOString(),
-    enabled: !blackoutDates.includes(day),
+    enabled: true,
   };
 }
 
-// A small initial calendar window; navigation/checkout validate any future Friday.
-export function upcomingFridays(
-  blackoutDates: readonly string[],
+// Calendar navigation and checkout can also validate dates outside this initial list.
+export function upcomingPickups(
+  calendar: PickupCalendar,
   now = new Date(),
 ): PickupDate[] {
-  const first = new Date(`${pacificToday(now)}T12:00:00Z`);
+  const today = pacificToday(now);
+  const first = new Date(`${today}T12:00:00Z`);
   first.setUTCDate(first.getUTCDate() + 1);
   while (first.getUTCDay() !== pickupConfig.weekday)
     first.setUTCDate(first.getUTCDate() + 1);
-  return Array.from({ length: 12 + blackoutDates.length }, (_, index) => {
-    const friday = new Date(first);
-    friday.setUTCDate(first.getUTCDate() + index * 7);
-    return fridayPickup(friday.toISOString().slice(0, 10), blackoutDates);
-  }).filter((date): date is PickupDate => date !== undefined);
+  const days = new Set(calendar.extraPickupDates.filter((day) => day > today));
+  for (let index = 0; index < 12 + calendar.blackoutDates.length; index++) {
+    days.add(first.toISOString().slice(0, 10));
+    first.setUTCDate(first.getUTCDate() + 7);
+  }
+  return [...days].sort().flatMap((day) => {
+    const pickup = scheduledPickup(day, calendar);
+    return pickup ? [pickup] : [];
+  });
 }

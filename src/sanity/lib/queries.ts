@@ -52,8 +52,8 @@ export const MARKETING_CONSENT_QUERY = defineQuery(
 export const ORDER_EMAIL_QUERY = defineQuery(
   `*[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}`,
 );
-export const PICKUP_BLACKOUT_DATES_QUERY = defineQuery(
-  `*[_type == "pickupPage" && _id == "pickupPage"][0].blackoutDates`,
+export const PICKUP_CALENDAR_QUERY = defineQuery(
+  `*[_type == "pickupPage" && _id == "pickupPage"][0]{blackoutDates, extraPickupDates}`,
 );
 
 export const SEARCH_SETTINGS_QUERY = defineQuery(

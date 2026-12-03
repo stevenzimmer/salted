@@ -4,8 +4,7 @@ import {
 } from "@/sanity/lib/card-content";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
-import { storefrontSchedule } from "@/commerce/schedule";
-import { nextMenuPickup } from "@/lib/availability";
+import { storefrontNextPickup } from "@/commerce/schedule";
 import { pickupLabel } from "@/lib/format";
 import { Hero } from "@/components/home/hero";
 import { InstagramSection } from "@/components/home/instagram-section";
@@ -26,13 +25,12 @@ export function generateMetadata() {
   return fixedPageMetadata("/");
 }
 export default async function HomePage() {
-  const [data, { settings, commerce, products }, schedule] = await Promise.all([
+  const [data, { settings, commerce, products }, pickup] = await Promise.all([
     fetchContent(HOME_QUERY),
     getGlobalContent(),
-    storefrontSchedule(),
+    storefrontNextPickup(),
   ]);
   const visibleProducts = products.filter(hasProductCardContent);
-  const pickup = nextMenuPickup(schedule);
   const page = data?.page;
   if (!page) return null;
   const how = page.howItWorks;

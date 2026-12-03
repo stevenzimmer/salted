@@ -27,6 +27,7 @@ import {
 } from "../src/commerce/store";
 import { buildPickupSchedule } from "../src/commerce/schedule-model";
 import { pickupDateForCart } from "../src/lib/availability";
+import { pickupCalendarInput, pickupCutoff } from "../src/lib/pickup-policy";
 import { openPickupDate, closePickupDate } from "../src/commerce/pickups";
 import { priceCart, type Catalog } from "../src/commerce/catalog";
 import { resolveMarketingConsent } from "../src/commerce/marketing-consent";
@@ -84,6 +85,7 @@ async function fixture() {
     blackoutDates: string[] = [],
     stripeMode?: StripeMode,
     allowPromotionCodes?: boolean,
+    extraPickupDates: string[] = [],
   ) =>
     dbTest((db) =>
       createCheckoutAttempt(
@@ -103,7 +105,7 @@ async function fixture() {
           expires_at: Math.floor(expiresAt.getTime() / 1000),
         }),
         resolveMarketingConsent(request, request.marketingConsentText),
-        blackoutDates,
+        { blackoutDates, extraPickupDates },
       ),
     );
   const savedOrder = (attempt: Attempt) =>
@@ -461,7 +463,10 @@ test("a future Friday needs no pre-existing row; concurrent first checkouts shar
     db.delete(pickupDates).where(eq(pickupDates.id, f.pickup.id)),
   );
   try {
-    const schedule = buildPickupSchedule(catalog, []);
+    const schedule = buildPickupSchedule(
+      catalog,
+      pickupCalendarInput.parse({}),
+    );
     assert.ok(pickupDateForCart(f.input.items, schedule, f.pickup.date));
     const attempts = await Promise.all(
       Array.from({ length: 4 }, () =>
@@ -478,6 +483,41 @@ test("a future Friday needs no pre-existing row; concurrent first checkouts shar
   } finally {
     const [saved] = await dbTest((db) =>
       db.select().from(pickupDates).where(eq(pickupDates.date, f.pickup.date)),
+    );
+    if (saved) f.pickup.id = saved.id;
+    await f.cleanup();
+  }
+});
+test("checkout lazily creates a published extra day and keeps the saved commitment on retry", async () => {
+  const f = await fixture();
+  await dbTest((db) =>
+    db.delete(pickupDates).where(eq(pickupDates.id, f.pickup.id)),
+  );
+  const saturday = new Date(`${f.pickup.date}T12:00:00Z`);
+  saturday.setUTCDate(saturday.getUTCDate() + 1);
+  const day = saturday.toISOString().slice(0, 10);
+  const input = { ...f.input, pickupDate: day };
+  try {
+    await assert.rejects(f.create(input), { code: "pickup_closed" });
+    await assert.rejects(
+      f.create(input, undefined, [day], undefined, undefined, [day]),
+      { code: "pickup_closed" },
+    );
+    const attempt = await f.create(input, undefined, [], undefined, undefined, [
+      day,
+    ]);
+    const [saved] = await dbTest((db) =>
+      db.select().from(pickupDates).where(eq(pickupDates.date, day)),
+    );
+    assert.equal((await f.savedOrder(attempt)).pickupDateId, saved.id);
+    assert.equal(saved.cutoffAt.toISOString(), pickupCutoff(day).toISOString());
+    assert.equal(
+      (await f.create(input, attempt.ownerHash, [day])).id,
+      attempt.id,
+    );
+  } finally {
+    const [saved] = await dbTest((db) =>
+      db.select().from(pickupDates).where(eq(pickupDates.date, day)),
     );
     if (saved) f.pickup.id = saved.id;
     await f.cleanup();

@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { blackoutDatesInput } from "./pickup-policy";
+import { pickupCalendarInput } from "./pickup-policy";
 export const scheduleInput = z.object({
-  recurring: z
-    .object({
-      blackoutDates: blackoutDatesInput,
+  recurring: pickupCalendarInput
+    .extend({
       offerings: z
         .array(
           z.object({

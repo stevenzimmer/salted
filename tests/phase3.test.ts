@@ -95,11 +95,14 @@ test("confirmation session IDs identify the Stripe mode and reject malformed IDs
   for (const id of [null, "cs_live_", "cs_demo_A123", "cs_live_A123&other=x"])
     assert.equal(checkoutSessionMode(id), null);
 });
-test("strict checkout input rejects money, extra dates, duplicate identities and malformed quantities", () => {
+test("strict checkout input accepts a single valid date on any weekday and rejects invalid fields", () => {
   assert.ok(checkoutInput.safeParse(input()).success);
+  assert.ok(
+    checkoutInput.safeParse({ ...input(), pickupDate: "2026-11-19" }).success,
+  );
   for (const invalid of [
     { ...input(), total: 1 },
-    { ...input(), pickupDate: "2026-11-19" },
+    { ...input(), pickupDate: ["2026-11-19", "2026-11-20"] },
     { ...input(), pickupDate: "2026-02-30" },
     { ...input(), items: [] },
     { ...input(), items: [input().items[0], input().items[0]] },

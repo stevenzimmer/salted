@@ -558,6 +558,7 @@ export type PickupPage = {
   _updatedAt: string;
   _rev: string;
   internalName: string;
+  extraPickupDates?: Array<string>;
   blackoutDates?: Array<string>;
   intro?: {
     eyebrow?: string;
@@ -707,6 +708,10 @@ export type SiteSettings = {
   _rev: string;
   internalName: string;
   searchBusiness?: SearchBusiness;
+  announcementEnabled?: boolean;
+  announcement?: {
+    text?: string;
+  };
   brand?: {
     businessName?: string;
     wordmark?: string;
@@ -731,10 +736,6 @@ export type SiteSettings = {
     instagramUrl?: string;
     email?: string;
     shortLocation?: string;
-  };
-  announcementEnabled?: boolean;
-  announcement?: {
-    text?: string;
   };
   notFound?: {
     eyebrow?: string;
@@ -991,6 +992,10 @@ export type GLOBAL_QUERY_RESULT = {
     _rev: string;
     internalName: string;
     searchBusiness?: SearchBusiness;
+    announcementEnabled?: boolean;
+    announcement?: {
+      text?: string;
+    };
     brand?: {
       businessName?: string;
       wordmark?: string;
@@ -1015,10 +1020,6 @@ export type GLOBAL_QUERY_RESULT = {
       instagramUrl?: string;
       email?: string;
       shortLocation?: string;
-    };
-    announcementEnabled?: boolean;
-    announcement?: {
-      text?: string;
     };
     notFound?: {
       eyebrow?: string;
@@ -1587,6 +1588,7 @@ export type PICKUP_QUERY_RESULT = {
   _updatedAt: string;
   _rev: string;
   internalName: string;
+  extraPickupDates?: Array<string>;
   blackoutDates?: Array<string>;
   intro?: {
     eyebrow?: string;
@@ -1863,9 +1865,12 @@ export type ORDER_EMAIL_QUERY_RESULT = {
 } | null;
 
 // Source: src/sanity/lib/queries.ts
-// Variable: PICKUP_BLACKOUT_DATES_QUERY
-// Query: *[_type == "pickupPage" && _id == "pickupPage"][0].blackoutDates
-export type PICKUP_BLACKOUT_DATES_QUERY_RESULT = Array<string> | null;
+// Variable: PICKUP_CALENDAR_QUERY
+// Query: *[_type == "pickupPage" && _id == "pickupPage"][0]{blackoutDates, extraPickupDates}
+export type PICKUP_CALENDAR_QUERY_RESULT = {
+  blackoutDates: Array<string> | null;
+  extraPickupDates: Array<string> | null;
+} | null;
 
 // Source: src/sanity/lib/queries.ts
 // Variable: SEARCH_SETTINGS_QUERY
@@ -1942,7 +1947,7 @@ declare global {
     '*[_type == "product"]{_id, id, active, displayName, variants[]{id, active, label, price}}': COMMERCE_CATALOG_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0].marketingConsent.label': MARKETING_CONSENT_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}': ORDER_EMAIL_QUERY_RESULT;
-    '*[_type == "pickupPage" && _id == "pickupPage"][0].blackoutDates': PICKUP_BLACKOUT_DATES_QUERY_RESULT;
+    '*[_type == "pickupPage" && _id == "pickupPage"][0]{blackoutDates, extraPickupDates}': PICKUP_CALENDAR_QUERY_RESULT;
     '*[_type == "siteSettings" && _id == "siteSettings"][0]{seo, searchBusiness, brand, contact}': SEARCH_SETTINGS_QUERY_RESULT;
     '{\n  "products": *[_type == "product" && defined(slug.current) && (active == true || keepUnavailableIndexed == true)]{\n    _updatedAt, slug, id, active, keepUnavailableIndexed, displayName, category, tier, "seo": seo{noIndex}\n  },\n  "recipes": *[_type == "recipe" && active == true && defined(slug.current)]{\n    _updatedAt, slug, active, displayTitle, "seo": seo{noIndex}\n  }\n}': SEARCH_SITEMAP_DETAILS_QUERY_RESULT;
   }

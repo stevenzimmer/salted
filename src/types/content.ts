@@ -76,6 +76,7 @@ export type MockSchedule = {
   availability: ProductAvailability[];
   recurring?: {
     blackoutDates: string[];
+    extraPickupDates: string[];
     offerings: { productId: string; variantId: string }[];
   };
 };

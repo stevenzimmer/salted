@@ -7,15 +7,25 @@ import { fetchContent } from "@/sanity/lib/fetch-content";
 import { PICKUP_QUERY } from "@/sanity/lib/queries";
 import { fixedPageMetadata } from "@/lib/seo/metadata";
 import { FixedPageStructuredData } from "@/components/cms/search-structured-data";
+import { PickupDeadline } from "@/components/commerce/pickup-deadline";
+import { storefrontNextPickup } from "@/commerce/schedule";
 export function generateMetadata() {
   return fixedPageMetadata("/pickup");
 }
 export default async function PickupPage() {
-  const page = await fetchContent(PICKUP_QUERY);
+  const [page, pickup] = await Promise.all([
+    fetchContent(PICKUP_QUERY),
+    storefrontNextPickup(),
+  ]);
   if (!page) return null;
-  if (![page.intro, page.when, page.where, page.policies].some(hasCopy))
+  if (
+    !pickup &&
+    ![page.intro, page.when, page.where, page.policies].some(hasCopy)
+  )
     return null;
   const { when, where, policies: p } = page;
+  const showWhen = Boolean(pickup) || hasCopy(when);
+  const showWhere = hasCopy(where);
   const policies = [
     [p?.addressTitle, p?.addressBody],
     [p?.missedTitle, p?.missedBody],
@@ -26,11 +36,11 @@ export default async function PickupPage() {
     <div className="shell pb-24">
       <FixedPageStructuredData path="/pickup" />
       <PageIntro {...page.intro} />
-      {hasCopy(when) || hasCopy(where) ? (
+      {showWhen || showWhere ? (
         <div
-          className={`pickup-info-grid ${!hasCopy(when) || !hasCopy(where) ? "cms-single-column" : ""}`}
+          className={`pickup-info-grid ${!showWhen || !showWhere ? "cms-single-column" : ""}`}
         >
-          {hasCopy(when) ? (
+          {showWhen ? (
             <section className="pickup-info-card">
               <Text className="eyebrow" value={when?.eyebrow} />
               <Text
@@ -39,9 +49,14 @@ export default async function PickupPage() {
                 value={when?.heading}
               />
               <Text value={when?.body} />
+              {pickup ? (
+                <p>
+                  <PickupDeadline pickup={pickup} />
+                </p>
+              ) : null}
             </section>
           ) : null}
-          {hasCopy(where) ? (
+          {showWhere ? (
             <section className="pickup-location">
               <MapPin size={32} strokeWidth={1.1} aria-hidden="true" />
               <Text className="eyebrow mt-6" value={where?.eyebrow} />

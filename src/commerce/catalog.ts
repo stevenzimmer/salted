@@ -2,14 +2,14 @@ import { createClient } from "@sanity/client";
 import {
   COMMERCE_CATALOG_QUERY,
   MARKETING_CONSENT_QUERY,
-  PICKUP_BLACKOUT_DATES_QUERY,
+  PICKUP_CALENDAR_QUERY,
   ORDER_EMAIL_QUERY,
   SPECIAL_ORDERS_QUERY,
 } from "../sanity/lib/queries";
 import type {
   COMMERCE_CATALOG_QUERY_RESULT,
   MARKETING_CONSENT_QUERY_RESULT,
-  PICKUP_BLACKOUT_DATES_QUERY_RESULT,
+  PICKUP_CALENDAR_QUERY_RESULT,
   ORDER_EMAIL_QUERY_RESULT,
   SPECIAL_ORDERS_QUERY_RESULT,
 } from "../../sanity.types";
@@ -19,7 +19,7 @@ import {
   type PriceLine,
   totalCents,
 } from "./validation";
-import { blackoutDatesInput } from "../lib/pickup-policy";
+import { pickupCalendarInput } from "../lib/pickup-policy";
 // Transactional validation must bypass CDN, draft perspective and Next caches.
 const client = () =>
   createClient({
@@ -56,13 +56,13 @@ export const fetchMarketingConsentLabel = () =>
     { cache: "no-store" },
   );
 export type Catalog = COMMERCE_CATALOG_QUERY_RESULT;
-export async function fetchPickupBlackoutDates(): Promise<string[]> {
-  const dates = await client().fetch<PICKUP_BLACKOUT_DATES_QUERY_RESULT>(
-    PICKUP_BLACKOUT_DATES_QUERY,
+export async function fetchPickupCalendar() {
+  const calendar = await client().fetch<PICKUP_CALENDAR_QUERY_RESULT>(
+    PICKUP_CALENDAR_QUERY,
     {},
     { cache: "no-store" },
   );
-  return blackoutDatesInput.parse(dates ?? []);
+  return pickupCalendarInput.parse(calendar ?? {});
 }
 
 // The published active product/size switches are the complete launch menu.

@@ -3,7 +3,7 @@
   "fluid": true,
   "schedules": {
     "pickup-reminders": {
-      "schedule": "0 9 * * 5",
+      "schedule": "0 9 * * *",
       "timezone": "America/Los_Angeles",
       "path": "/api/cron/pickup-reminders",
       "requestMethod": "GET"

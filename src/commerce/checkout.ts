@@ -5,7 +5,7 @@ import { checkoutAttempts, orders } from "../db/schema";
 import {
   fetchCatalog,
   fetchMarketingConsentLabel,
-  fetchPickupBlackoutDates,
+  fetchPickupCalendar,
   priceCart,
 } from "./catalog";
 import { resolveMarketingConsent } from "./marketing-consent";
@@ -177,10 +177,10 @@ export async function beginCheckout(input: CheckoutInput, ownerHash: string) {
       );
     }
   }
-  const [catalog, marketingLabel, blackoutDates] = await Promise.all([
+  const [catalog, marketingLabel, calendar] = await Promise.all([
     fetchCatalog(),
     input.marketingOptIn ? fetchMarketingConsentLabel() : Promise.resolve(null),
-    fetchPickupBlackoutDates(),
+    fetchPickupCalendar(),
   ]);
   const lines = priceCart(input, catalog);
   if (!pricesMatch(lines, input.reviewedPrices)) return { prices: lines };
@@ -194,7 +194,7 @@ export async function beginCheckout(input: CheckoutInput, ownerHash: string) {
       (orderId, expiresAt) =>
         sessionParams(input, lines, orderId, expiresAt, mode),
       marketingConsent,
-      blackoutDates,
+      calendar,
     ),
   );
   return { session: await createOrRecoverSession(attempt) };

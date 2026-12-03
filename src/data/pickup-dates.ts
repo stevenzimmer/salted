@@ -15,7 +15,9 @@ export function pacificCutoff(day: string): string {
     timeZone: pickupConfig.timezone,
     timeZoneName: "shortOffset",
   })
-    .formatToParts(new Date(`${day}T12:00:00Z`))
+    // Late afternoon in Pacific time has the same offset as that night's cutoff,
+    // including when the clocks changed earlier that day.
+    .formatToParts(new Date(`${day}T23:00:00Z`))
     .find((part) => part.type === "timeZoneName")?.value;
   if (offset !== "GMT-7" && offset !== "GMT-8")
     throw new Error("Unexpected Pacific timezone offset");

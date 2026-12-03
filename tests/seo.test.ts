@@ -4,6 +4,7 @@ import { stegaEncodeSourceMap } from "@sanity/client/stega";
 import type { ImageWithAlt } from "../sanity.types";
 import type { Recipe } from "../src/types/content";
 import { buildPickupSchedule } from "../src/commerce/schedule-model";
+import { pickupCalendarInput } from "../src/lib/pickup-policy";
 import {
   searchableProduct,
   searchableRecipe,
@@ -133,7 +134,7 @@ test("product variants use canonical deep links and only fresh pickup prices", (
     path,
     product,
     "Focaccia",
-    buildPickupSchedule(catalog, []),
+    buildPickupSchedule(catalog, pickupCalendarInput.parse({})),
     catalog,
   );
   assert.equal(entity?.["@type"], "ProductGroup");

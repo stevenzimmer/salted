@@ -51,7 +51,7 @@ export function apiError(error: unknown) {
     error instanceof CommerceError
       ? error.message
       : status === 400
-        ? "Please check your bag and choose a valid Friday."
+        ? "Please check your bag and choose a valid pickup date."
         : "Checkout could not be completed. Your bag is saved. Please retry shortly.";
   return NextResponse.json(
     {
