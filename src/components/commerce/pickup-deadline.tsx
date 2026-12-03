@@ -1,5 +1,4 @@
 import { pickupConfig } from "@/data/pickup-config";
-import { pickupLabel } from "@/lib/format";
 import type { PickupDate } from "@/types/content";
 
 const deadlineFormat = new Intl.DateTimeFormat("en-US", {
@@ -19,11 +18,10 @@ export function PickupDeadline({ pickup }: { pickup: PickupDate }) {
 
   return (
     <span>
-      Orders for <time dateTime={pickup.date}>{pickupLabel(pickup.date)}</time>{" "}
-      close{" "}
+      Next pickup orders close{" "}
       <time dateTime={pickup.orderCutoff}>
         {part("weekday")}, {part("month")} {part("day")} at {part("hour")}:
-        {part("minute")} {part("dayPeriod")?.toLowerCase()} Pacific
+        {part("minute")} {part("dayPeriod")?.toLowerCase()}
       </time>
       .
     </span>

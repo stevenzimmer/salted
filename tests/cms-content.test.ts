@@ -270,7 +270,7 @@ test("a cleared hero and an announcement without a pickup have no wrapper or orn
   );
 });
 
-test("the enabled announcement displays the current pickup and Pacific deadline", () => {
+test("the enabled announcement displays the next order deadline", () => {
   const pickup = scheduledPickup("2027-03-16", {
     blackoutDates: [],
     extraPickupDates: ["2027-03-16"],
@@ -282,10 +282,10 @@ test("the enabled announcement displays the current pickup and Pacific deadline"
       pickup,
     }),
   );
-  assert.match(html, /<time dateTime="2027-03-16">Tuesday, March 16<\/time>/);
+  assert.match(html, /Next pickup orders close/);
   assert.match(
     html,
-    /<time dateTime="2027-03-15T06:59:59.000Z">Sunday, March 14 at 11:59 pm Pacific<\/time>/,
+    /<time dateTime="2027-03-15T06:59:59.000Z">Sunday, March 14 at 11:59 pm<\/time>/,
   );
   assert.equal(
     renderToStaticMarkup(

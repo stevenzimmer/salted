@@ -105,16 +105,8 @@ test("the mobile announcement and pickup page use the same order deadline", asyn
   const announcement = page.getByRole("region", { name: "Announcement" });
   const timing = page.locator(".pickup-info-card");
   for (const surface of [announcement, timing]) {
-    await expect(surface.locator("time").nth(0)).toHaveAttribute(
-      "datetime",
-      pickup!.date,
-    );
-    await expect(surface.locator("time").nth(1)).toHaveAttribute(
-      "datetime",
-      pickup!.orderCutoff,
-    );
-    await expect(surface.locator("time").nth(1)).toContainText(
-      "11:59 pm Pacific",
-    );
+    const deadline = surface.locator("time");
+    await expect(deadline).toHaveAttribute("datetime", pickup!.orderCutoff);
+    await expect(deadline).toHaveText(/at 11:59 pm$/);
   }
 });
