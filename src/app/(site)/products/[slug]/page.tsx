@@ -74,7 +74,7 @@ export async function generateMetadata({ params }: Props) {
     title,
     description:
       short && doc.active
-        ? `${short} See sizes and Friday pickup options.`
+        ? `${short} See sizes and pickup options.`
         : short,
     fallbackDescription: `See details for ${title} from Salted Focaccia’s Rocklin pickup menu.`,
     shareImage: shareCardImage(

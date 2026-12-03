@@ -5,7 +5,7 @@ import type {
   ProductAvailability,
 } from "@/types/content";
 import { pacificToday } from "@/data/pickup-dates";
-import { fridayPickup, upcomingFridays } from "./pickup-policy";
+import { scheduledPickup, upcomingPickups } from "./pickup-policy";
 import { MAX_CART_QUANTITY } from "./cart";
 
 export function isPickupOpen(date: PickupDate, now = new Date()): boolean {
@@ -19,7 +19,7 @@ export function isPickupOpen(date: PickupDate, now = new Date()): boolean {
 export function nextMenuPickup(schedule: MockSchedule, now = new Date()) {
   const recurring = schedule.recurring;
   if (!recurring?.offerings.length) return undefined;
-  return upcomingFridays(recurring.blackoutDates, now).find((date) =>
+  return upcomingPickups(recurring, now).find((date) =>
     isPickupOpen(date, now),
   );
 }
@@ -47,12 +47,10 @@ export function validPickupDates(
   now = new Date(),
 ): PickupDate[] {
   if (schedule.recurring)
-    return upcomingFridays(schedule.recurring.blackoutDates, now).flatMap(
-      (date) => {
-        const available = pickupDateForCart(items, schedule, date.date, now);
-        return available ? [available] : [];
-      },
-    );
+    return upcomingPickups(schedule.recurring, now).flatMap((date) => {
+      const available = pickupDateForCart(items, schedule, date.date, now);
+      return available ? [available] : [];
+    });
   if (items.length === 0) return [];
   // Aggregate first: duplicate lines must never bypass the inventory comparison.
   const quantities = new Map<string, CartItem>();
@@ -90,8 +88,8 @@ export function pickupDateForCart(
     return validPickupDates(items, schedule, now).find(
       (date) => date.date === day,
     );
-  const { blackoutDates, offerings } = schedule.recurring;
-  const date = fridayPickup(day, blackoutDates);
+  const { offerings } = schedule.recurring;
+  const date = scheduledPickup(day, schedule.recurring);
   if (!date || !isPickupOpen(date, now) || items.length === 0) return undefined;
   const quantities = new Map<string, number>();
   for (const item of items) {

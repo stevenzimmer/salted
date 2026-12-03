@@ -2,7 +2,7 @@
 
 Phase 3 commerce implementation and current launch gates are documented in [Phase 3 open decisions](phase-3-open-decisions.md). The table below preserves the earlier phase treatments and outstanding business approvals.
 
-The approved launch revision uses published active products/sizes without stock caps and default-open future Fridays with published blackout dates in Sanity. Manual date opening, CMS weekly menus and allocations are retired; future capacity/menu automation is deferred. See [manual launch operations](manual-menu-launch.md). This supersedes the historical inventory/date-ownership treatments below.
+The approved launch revision uses published active products/sizes without stock caps and default-open Fridays with published extra pickup dates and blackout dates in Sanity. Manual date opening, CMS weekly menus and allocations are retired; future capacity/menu automation is deferred. See [manual launch operations](manual-menu-launch.md). This supersedes the historical inventory/date-ownership treatments below.
 
 These business decisions were recorded after Phase 2. Draft editorial content is now in Sanity; operational preview rules remain in `src/data`. The migration preserves existing approval notices.
 
@@ -31,7 +31,7 @@ These business decisions were recorded after Phase 2. Draft editorial content is
 | Seasonal flavors and release rules           | Placeholder product, currently sold out                                                                                      |
 | Pickup date ownership                        | Future Sanity publication vs database schedule ownership needs a decision; completed orders and inventory stay transactional |
 | Low-stock display thresholds                 | Example message when maximum future stock is three; final semantics require approval                                         |
-| Pickup cutoff                                | Configured Wednesday 11:59 pm Pacific; confirm exceptions, holiday weeks, and time handling                                  |
+| Pickup cutoff                                | Configured for 11:59 pm Pacific two calendar days before pickup                                  |
 | Recipes and testimonials                     | Three draft recipes and three clearly illustrative reviews; replace with approved material                                   |
 | Legal policies                               | Draft privacy/terms, pending review before live launch                                                                       |
 | Production launch metadata                   | Set production site URL, approved images, indexing, and final social cards                                                   |

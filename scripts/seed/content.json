@@ -36,9 +36,6 @@
       "shortLocation": "Rocklin, California"
     },
     "announcementEnabled": true,
-    "announcement": {
-      "text": "Friday pickup · 2–6 pm · Orders close Wednesday at midnight"
-    },
     "notFound": {
       "eyebrow": "404 · Crumbs, nothing here",
       "title": "This one’s\nout of the oven.",
@@ -302,7 +299,7 @@
     "when": {
       "eyebrow": "The when",
       "heading": "Fridays.\n2–6 pm.",
-      "body": "Orders close Wednesday at 11:59 pm. Available dates depend on everything in your bag."
+      "body": "Available dates depend on everything in your bag."
     },
     "where": {
       "eyebrow": "The where",

@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { pickupDates } from "../db/schema";
 import { pickupConfig } from "../data/pickup-config";
-import { pickupCutoff } from "../lib/pickup-policy";
+import { isDefaultPickupDay, pickupCutoff } from "../lib/pickup-policy";
 import { calendarDay, CommerceError } from "./validation";
 import { isPickupOpen } from "../lib/availability";
 
@@ -15,6 +15,7 @@ export async function openPickupDate(
   const date = calendarDay.parse(day),
     cutoffAt = pickupCutoff(date);
   if (
+    !isDefaultPickupDay(date) ||
     !isPickupOpen(
       {
         id: date,

@@ -44,7 +44,7 @@ export const fixedSearchPages = {
   "/": {
     title: "Sourdough Focaccia Bakery in Rocklin, CA",
     description:
-      "Order small-batch sourdough focaccia and bread online for Friday pickup in Rocklin, California.",
+      "Order small-batch sourdough focaccia and bread online for pickup in Rocklin, California.",
     type: "WebPage",
     load: async () => {
       const page = (await fetchContent(HOME_QUERY, {}, published))?.page;
@@ -74,9 +74,9 @@ export const fixedSearchPages = {
     },
   },
   "/pickup": {
-    title: "Friday Bread Pickup in Rocklin, CA",
+    title: "Bread Pickup in Rocklin, CA",
     description:
-      "Plan Friday pickup for your Salted Focaccia order in Rocklin, California. Check ordering deadlines, pickup hours and what to expect.",
+      "Plan pickup for your Salted Focaccia order in Rocklin, California. Check ordering deadlines, pickup hours and what to expect.",
     type: "WebPage",
     load: async () => {
       const page = await getSearchPickup();

@@ -20,7 +20,7 @@ import {
   type PriceLine,
 } from "./validation";
 import { isPickupOpen } from "../lib/availability";
-import { fridayPickup } from "../lib/pickup-policy";
+import { scheduledPickup, type PickupCalendar } from "../lib/pickup-policy";
 import { pickupConfig } from "../data/pickup-config";
 import { recordPaidMarketingConsent } from "../marketing/preferences";
 import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
@@ -73,7 +73,7 @@ export async function createCheckoutAttempt(
   lines: PriceLine[],
   params: SessionParamsFactory,
   marketingConsent: MarketingConsentSnapshot = noMarketingConsent,
-  blackoutDates: readonly string[] = [],
+  calendar: PickupCalendar = { blackoutDates: [], extraPickupDates: [] },
 ): Promise<Attempt> {
   if ((input.marketingOptIn === true) !== marketingConsent.optIn)
     throw new CommerceError(
@@ -115,11 +115,11 @@ export async function createCheckoutAttempt(
         "checkout_active",
         "A checkout is already open. Resume it or end it before starting another.",
       );
-    const expectedPickup = fridayPickup(input.pickupDate, blackoutDates);
+    const expectedPickup = scheduledPickup(input.pickupDate, calendar);
     if (!expectedPickup || !isPickupOpen(expectedPickup))
       throw new CommerceError(
         "pickup_closed",
-        "This Friday is closed. Choose another date.",
+        "This pickup date is closed. Choose another date.",
       );
     // Persist only the chosen order date, never a pre-opened calendar or stock rows.
     // The legacy source/enabled columns no longer determine date eligibility.
@@ -150,7 +150,7 @@ export async function createCheckoutAttempt(
     )
       throw new CommerceError(
         "pickup_configuration_conflict",
-        "This Friday's existing pickup details need review. Choose another date.",
+        "The saved details for this pickup date need review. Choose another date.",
       );
     const orderId = randomUUID(),
       expiresAt = new Date(Date.now() + 32 * 60 * 1000);

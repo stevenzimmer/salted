@@ -364,7 +364,7 @@ const objects = [
       defineField({
         ...active,
         description:
-          "Publish this size as active to offer it on every open pickup Friday. Turn it off to remove it from the menu.",
+          "Publish this size as active to offer it on every open pickup date. Turn it off to remove it from the menu.",
       }),
     ],
     preview: { select: { title: "label", subtitle: "id", media: "image" } },
@@ -415,16 +415,44 @@ const singletons = Object.entries(copyFields).map(([name, groups]) =>
     fields: [
       internalName,
       ...(name === "siteSettings"
-        ? [defineField({ name: "searchBusiness", type: "searchBusiness" })]
+        ? [
+            defineField({ name: "searchBusiness", type: "searchBusiness" }),
+            defineField({
+              name: "announcementEnabled",
+              title: "Show announcement bar",
+              type: "boolean",
+              fieldset: "announcementBar",
+              description:
+                "Shows the order deadline for the next available pickup.",
+              initialValue: true,
+            }),
+            defineField({
+              name: "announcement",
+              type: "object",
+              fields: [text("text")],
+              hidden: true,
+              readOnly: true,
+            }),
+          ]
         : []),
       ...(name === "pickupPage"
         ? [
-            defineField({
+            {
+              name: "extraPickupDates",
+              title: "Extra pickup dates",
+              description:
+                "Publish dates on any day of the week to offer extra pickups. Orders close two days before pickup at 11:59 pm Pacific. Fridays are already open by default.",
+            },
+            {
               name: "blackoutDates",
               title: "Pickup blackout dates",
-              type: "array",
               description:
-                "All future Fridays are available before the Wednesday Pacific cutoff. Add Fridays here to close them, then publish. Clear a date to reopen it. Existing checkouts and orders keep their pickup commitment.",
+                "Publish dates to close them, including default Fridays and extra pickup dates. Existing checkouts and orders keep their pickup date.",
+            },
+          ].map((field) =>
+            defineField({
+              ...field,
+              type: "array",
               of: [
                 defineArrayMember({
                   type: "date",
@@ -435,22 +463,19 @@ const singletons = Object.entries(copyFields).map(([name, groups]) =>
                       .custom(
                         (value) =>
                           pickupDayInput.safeParse(value).success ||
-                          "Choose a valid Friday.",
+                          "Choose a valid pickup date.",
                       ),
                 }),
               ],
               validation: (rule) => rule.max(500).unique(),
             }),
-          ]
+          )
         : []),
-      ...Object.entries(groups).flatMap(([group, fields]) => {
-        const isAnnouncement =
-          name === "siteSettings" && group === "announcement";
-        const content = defineField({
+      ...Object.entries(groups).map(([group, fields]) =>
+        defineField({
           name: group,
-          title: isAnnouncement ? "Message" : title(group),
+          title: title(group),
           type: "object",
-          fieldset: isAnnouncement ? "announcementBar" : undefined,
           fields: fields.map((field: string) =>
             name === "commerceCopy" &&
             group === "orderEmail" &&
@@ -487,22 +512,18 @@ const singletons = Object.entries(copyFields).map(([name, groups]) =>
                         description:
                           "Use paragraphs, bulleted or numbered lists, and inline formatting. Press Shift+Enter for a line break.",
                       })
-                    : text(field),
+                    : name === "pickupPage" &&
+                        group === "when" &&
+                        field === "body"
+                      ? defineField({
+                          ...text(field),
+                          description:
+                            "Optional pickup guidance. The next order deadline appears automatically.",
+                        })
+                      : text(field),
           ),
-        });
-        return isAnnouncement
-          ? [
-              defineField({
-                name: "announcementEnabled",
-                title: "Show announcement bar",
-                type: "boolean",
-                fieldset: "announcementBar",
-                initialValue: true,
-              }),
-              content,
-            ]
-          : [content];
-      }),
+        }),
+      ),
       ...(name === "siteSettings"
         ? [
             ...(["headerNavigation", "footerNavigation"] as const).map(

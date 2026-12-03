@@ -18,7 +18,7 @@ import {
   migratePickupReminderCopy,
 } from "../scripts/migrations/pickup-reminder";
 
-test("Vercel configuration defines one Friday pickup reminder schedule at 9am Pacific", () => {
+test("Vercel configuration defines one daily pickup reminder schedule at 9am Pacific", () => {
   const config: {
     fluid?: unknown;
     crons?: unknown;
@@ -30,7 +30,7 @@ test("Vercel configuration defines one Friday pickup reminder schedule at 9am Pa
   assert.equal(Object.hasOwn(config, "crons"), false);
   assert.deepEqual(config.schedules, {
     "pickup-reminders": {
-      schedule: "0 9 * * 5",
+      schedule: "0 9 * * *",
       timezone: "America/Los_Angeles",
       path: "/api/cron/pickup-reminders",
       requestMethod: "GET",
@@ -38,12 +38,15 @@ test("Vercel configuration defines one Friday pickup reminder schedule at 9am Pa
   });
 });
 
-test("Friday reminders start at 9am Pacific across DST and manual recovery stops at 2pm", () => {
+test("pickup reminders start at 9am Pacific across weekdays and DST, and recovery stops at 2pm", () => {
   for (const [date, offset] of [
     ["2026-03-06", "-08:00"],
     ["2026-03-13", "-07:00"],
     ["2026-10-30", "-07:00"],
     ["2026-11-06", "-08:00"],
+    ["2026-03-08", "-07:00"],
+    ["2026-11-19", "-08:00"],
+    ["2026-11-21", "-08:00"],
   ]) {
     for (const clock of ["09:00:00", "09:59:59"]) {
       assert.equal(
@@ -71,8 +74,6 @@ test("Friday reminders start at 9am Pacific across DST and manual recovery stops
       null,
     );
   }
-  for (const date of ["2026-11-19", "2026-11-21"])
-    assert.equal(pickupReminderDate(new Date(`${date}T09:00:00-08:00`)), null);
 });
 
 const props: PickupReminderEmailProps = {

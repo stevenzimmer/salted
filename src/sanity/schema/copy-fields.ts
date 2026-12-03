@@ -22,7 +22,6 @@ export const copyFields = {
       "email",
       "shortLocation",
     ],
-    announcement: ["text"],
     notFound: ["eyebrow", "title", "description", "cta"],
   },
   homepage: {

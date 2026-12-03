@@ -6,6 +6,7 @@ import { withDatabase, type Database } from "../db/client";
 import { orderItems, orders, pickupDates, pickupReminders } from "../db/schema";
 import { PickupReminderEmail } from "../emails/pickup-reminder";
 import { pacificToday } from "../data/pickup-dates";
+import { pickupConfig } from "../data/pickup-config";
 import { hasText } from "../sanity/lib/content";
 import { fetchOrderEmailCopy } from "./catalog";
 import { siteOrigin } from "./config";
@@ -37,22 +38,18 @@ export function pickupReminderDate(now: Date, retry = false): string | null {
   const day = pacificToday(now);
   const hour = Number(
     new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/Los_Angeles",
+      timeZone: pickupConfig.timezone,
       hour: "2-digit",
       hourCycle: "h23",
     }).format(now),
   );
-  return new Date(`${day}T12:00:00Z`).getUTCDay() === 5 &&
-    hour >= 9 &&
-    hour < (retry ? 14 : 10)
-    ? day
-    : null;
+  return hour >= 9 && hour < (retry ? 14 : 10) ? day : null;
 }
 
 const eligibleOrder = (day: string) =>
   and(
     eq(pickupDates.date, day),
-    eq(pickupDates.timezone, "America/Los_Angeles"),
+    eq(pickupDates.timezone, pickupConfig.timezone),
     inArray(orders.paymentStatus, ["paid", "partially_refunded"]),
     eq(orders.orderStatus, "confirmed"),
     isNotNull(orders.paymentReconciledAt),
@@ -130,8 +127,6 @@ export async function deliverPickupReminders(
     skipped: !day,
   };
   if (!day) return result;
-  if (!dependencies.send && !process.env.RESEND_API_KEY)
-    throw new Error("Transactional email is not configured.");
   const started = Date.now();
   // One Hobby invocation must handle the morning's deliveries. Leave room for
   // the final provider request and bookkeeping within the 300-second limit.
@@ -165,6 +160,8 @@ export async function deliverPickupReminders(
         .orderBy(orders.id)
         .limit(50);
       if (!batch.length) break;
+      if (!dependencies.send && !process.env.RESEND_API_KEY)
+        throw new Error("Transactional email is not configured.");
       for (const { order, pickup, reminder } of batch) {
         if (
           Date.now() - started >= budget ||

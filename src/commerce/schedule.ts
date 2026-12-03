@@ -1,16 +1,17 @@
 import "server-only";
 import { cache } from "react";
-import { fetchCatalog, fetchPickupBlackoutDates } from "./catalog";
+import { nextMenuPickup } from "../lib/availability";
+import { fetchCatalog, fetchPickupCalendar } from "./catalog";
 import { buildPickupSchedule } from "./schedule-model";
 import type { MockSchedule } from "../types/content";
 export const getPublishedPickupCatalog = cache(fetchCatalog);
 
 export async function liveSchedule(): Promise<MockSchedule> {
-  const [catalog, blackoutDates] = await Promise.all([
+  const [catalog, calendar] = await Promise.all([
     getPublishedPickupCatalog(),
-    fetchPickupBlackoutDates(),
+    fetchPickupCalendar(),
   ]);
-  return buildPickupSchedule(catalog, blackoutDates);
+  return buildPickupSchedule(catalog, calendar);
 }
 export const storefrontSchedule = cache(async (): Promise<MockSchedule> => {
   try {
@@ -20,3 +21,7 @@ export const storefrontSchedule = cache(async (): Promise<MockSchedule> => {
     return { dates: [], availability: [] };
   }
 });
+
+export const storefrontNextPickup = cache(async () =>
+  nextMenuPickup(await storefrontSchedule()),
+);

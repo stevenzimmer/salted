@@ -2,8 +2,9 @@ import { draftMode } from "next/headers";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { DraftVisualEditing } from "@/components/cms/draft-visual-editing";
 import { editorialFont, displayFont } from "@/lib/fonts";
-import { storefrontSchedule } from "@/commerce/schedule";
+import { storefrontNextPickup, storefrontSchedule } from "@/commerce/schedule";
 import { CartProvider } from "@/components/commerce/cart-provider";
+import { RefreshAtPickupCutoff } from "@/components/commerce/refresh-at-pickup-cutoff";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -19,8 +20,17 @@ export async function StorefrontShell({
   children: React.ReactNode;
   analytics?: boolean;
 }) {
-  const { settings, commerce, products } = await getGlobalContent();
-  const draft = (await draftMode()).isEnabled;
+  const [
+    { settings, commerce, products },
+    { isEnabled: draft },
+    schedule,
+    pickup,
+  ] = await Promise.all([
+    getGlobalContent(),
+    draftMode(),
+    storefrontSchedule(),
+    storefrontNextPickup(),
+  ]);
   return (
     <html
       lang="en"
@@ -33,13 +43,16 @@ export async function StorefrontShell({
           Skip to content
         </a>
         <CartProvider
-          schedule={await storefrontSchedule()}
+          schedule={schedule}
           isDraftMode={draft}
           products={products}
           commerce={commerce}
           settings={settings}
         >
-          <AnnouncementBar settings={settings} />
+          <AnnouncementBar settings={settings} pickup={pickup} />
+          {pickup ? (
+            <RefreshAtPickupCutoff cutoff={pickup.orderCutoff} />
+          ) : null}
           <SiteHeader settings={settings} />
           <main id="main" tabIndex={-1}>
             {children}
