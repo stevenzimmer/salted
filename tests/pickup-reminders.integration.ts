@@ -67,7 +67,7 @@ async function fixture(weekday = 5) {
             subtotalCents: 2400,
             paymentStatus: "paid",
             orderStatus: "confirmed",
-            paymentReconciledAt: now,
+            stripeCheckoutSessionId: `cs_live_${randomUUID().replaceAll("-", "")}`,
             ...overrides,
           })),
         )
@@ -101,6 +101,7 @@ async function fixture(weekday = 5) {
   const dependencies = {
     database,
     now: () => now,
+    mode: "live" as const,
     origin: "https://saltedfocaccia.com",
     secret: "synthetic-order-confirmation-secret-32-characters",
     copy: async () => ({
@@ -127,27 +128,39 @@ async function fixture(weekday = 5) {
   return { pickup, day, now, create, saved, deliveries, dependencies, cleanup };
 }
 
-test("reminders select only today's reconciled paid/partially-refunded confirmed orders, regardless of newsletter opt-in", async () => {
+test("reminders select today's paid and partially refunded live orders before operator reconciliation", async () => {
   const f = await fixture(2);
   try {
-    await f.create();
-    await f.create({ paymentStatus: "partially_refunded" });
-    await f.create({ paymentStatus: "pending", paymentReconciledAt: null });
-    await f.create({ paymentStatus: "paid", paymentReconciledAt: null });
+    const paid = await f.create();
+    assert.equal(paid.paymentReconciledAt, null);
+    const partial = await f.create({
+      paymentStatus: "partially_refunded",
+      paymentReconciledAt: f.now,
+    });
+    const free = await f.create({ totalCents: 0 });
+    await f.create({
+      stripeCheckoutSessionId: "cs_test_PickupReminder",
+      paymentReconciledAt: f.now,
+    });
+    await f.create({ stripeCheckoutSessionId: null });
+    await f.create({ paymentStatus: "pending" });
     await f.create({ paymentStatus: "refunded" });
     await f.create({ orderStatus: "cancelled" });
     await f.create({ orderStatus: "fulfilled" });
     await f.create({ orderStatus: "pending" });
     const result = await deliverPickupReminders(f.dependencies);
-    assert.equal(result.sent, 2);
+    assert.equal(result.sent, 3);
     assert.equal(result.remaining, 0);
-    assert.equal(f.deliveries.length, 2);
+    assert.equal(f.deliveries.length, 3);
     for (const { payload } of f.deliveries) {
       assert.equal(payload.to, "pickup@example.invalid");
       assert.match(payload.text, /2 × Saved QA Focaccia/);
       assert.match(payload.text, /2–6pm/);
       assert.match(payload.text, /4528 Mountaingate/);
-      assert.match(payload.text, /\$24/);
+      assert.match(
+        payload.text,
+        payload.subject.endsWith(free.orderNumber) ? /\$0/ : /\$24/,
+      );
     }
     const otherDay = new Date(f.now);
     otherDay.setUTCDate(otherDay.getUTCDate() + 1);
@@ -159,7 +172,10 @@ test("reminders select only today's reconciled paid/partially-refunded confirmed
       { sent: 0, failed: 0, remaining: 0, needsReview: 0, skipped: false },
     );
     assert.equal((await deliverPickupReminders(f.dependencies)).sent, 0);
-    assert.equal((await f.saved()).length, 2);
+    assert.deepEqual(
+      new Set((await f.saved()).map((row) => row.orderId)),
+      new Set([paid.id, partial.id, free.id]),
+    );
   } finally {
     await f.cleanup();
   }

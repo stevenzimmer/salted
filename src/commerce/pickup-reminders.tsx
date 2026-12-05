@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { render } from "react-email";
 import { z } from "zod";
 import { withDatabase, type Database } from "../db/client";
@@ -9,10 +9,11 @@ import { pacificToday } from "../data/pickup-dates";
 import { pickupConfig } from "../data/pickup-config";
 import { hasText } from "../sanity/lib/content";
 import { fetchOrderEmailCopy } from "./catalog";
-import { siteOrigin } from "./config";
+import { siteOrigin, stripeMode } from "./config";
 import { confirmationEmailUrl } from "./confirmation-token";
 import { emailPayloadInput, sendTransactionalEmail } from "./email";
 import type { EmailPayload } from "./email-types";
+import type { StripeMode } from "./stripe-mode";
 
 type Dependencies = {
   database?: typeof withDatabase;
@@ -21,6 +22,7 @@ type Dependencies = {
   now?: () => Date;
   origin?: string;
   secret?: string;
+  mode?: StripeMode;
   // Private operator recovery can run after 10am, but never after pickup starts.
   retry?: boolean;
   maxRunMs?: number;
@@ -46,19 +48,20 @@ export function pickupReminderDate(now: Date, retry = false): string | null {
   return hour >= 9 && hour < (retry ? 14 : 10) ? day : null;
 }
 
-const eligibleOrder = (day: string) =>
+const eligibleOrder = (day: string, mode: StripeMode) =>
   and(
     eq(pickupDates.date, day),
     eq(pickupDates.timezone, pickupConfig.timezone),
     inArray(orders.paymentStatus, ["paid", "partially_refunded"]),
     eq(orders.orderStatus, "confirmed"),
-    isNotNull(orders.paymentReconciledAt),
+    sql`${orders.stripeCheckoutSessionId} ~ ${`^cs_${mode}_[A-Za-z0-9]+$`}`,
   );
 
 async function claimReminder(
   db: Database,
   orderId: string,
   day: string,
+  mode: StripeMode,
   payload: EmailPayload,
   now: Date,
 ) {
@@ -68,7 +71,7 @@ async function claimReminder(
       .select({ id: orders.id })
       .from(orders)
       .innerJoin(pickupDates, eq(orders.pickupDateId, pickupDates.id))
-      .where(and(eq(orders.id, orderId), eligibleOrder(day)))
+      .where(and(eq(orders.id, orderId), eligibleOrder(day, mode)))
       .for("update", { of: orders });
     if (!order) return null;
     await tx
@@ -112,8 +115,8 @@ async function claimReminder(
   });
 }
 
-// Only authoritative, locally reconciled payments qualify. This worker never
-// reconciles payments, changes fulfillment, or reads newsletter preferences.
+// Verified Stripe Checkout state is saved on the order by payment processing.
+// The operator reconciliation timestamp tracks a separate payment audit pass.
 export async function deliverPickupReminders(
   dependencies: Dependencies = {},
 ): Promise<PickupReminderResult> {
@@ -127,6 +130,7 @@ export async function deliverPickupReminders(
     skipped: !day,
   };
   if (!day) return result;
+  const mode = dependencies.mode ?? stripeMode();
   const started = Date.now();
   // One Hobby invocation must handle the morning's deliveries. Leave room for
   // the final provider request and bookkeeping within the 300-second limit.
@@ -149,7 +153,7 @@ export async function deliverPickupReminders(
         .leftJoin(pickupReminders, eq(pickupReminders.orderId, orders.id))
         .where(
           and(
-            eligibleOrder(day),
+            eligibleOrder(day, mode),
             cursor ? gt(orders.id, cursor) : undefined,
             or(
               isNull(pickupReminders.id),
@@ -240,7 +244,14 @@ export async function deliverPickupReminders(
             stop = true;
             break;
           }
-          const claim = await claimReminder(db, order.id, day, payload, now());
+          const claim = await claimReminder(
+            db,
+            order.id,
+            day,
+            mode,
+            payload,
+            now(),
+          );
           if (!claim) continue;
           try {
             const providerId = await (
@@ -300,7 +311,7 @@ export async function deliverPickupReminders(
       .from(orders)
       .innerJoin(pickupDates, eq(orders.pickupDateId, pickupDates.id))
       .leftJoin(pickupReminders, eq(pickupReminders.orderId, orders.id))
-      .where(eligibleOrder(day));
+      .where(eligibleOrder(day, mode));
     return { ...result, ...counts };
   });
 }
