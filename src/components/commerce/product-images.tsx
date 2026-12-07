@@ -1,13 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import type { Product } from "@/types/content";
 import { CmsImage } from "@/components/cms/image";
 import { Text } from "@/components/cms/text";
 import { clean, hasText } from "@/sanity/lib/content";
 import { getProductImage } from "@/lib/product-image";
+import { ProductCardLink } from "./product-card-link";
 import { useProductSelection } from "./product-selection";
 
 function ProductImage({
@@ -69,8 +69,8 @@ export function ProductCardImage({
             preload={preload}
             sizes={sizes}
           />
-          <Link
-            href={`/products/${product.slug}`}
+          <ProductCardLink
+            slug={product.slug}
             className="product-image-link absolute inset-0 z-10"
             aria-label={`View ${clean(product.name) || "product"}`}
           />

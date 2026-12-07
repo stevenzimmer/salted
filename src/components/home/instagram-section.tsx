@@ -60,9 +60,6 @@ export function InstagramSection({
             <HeroProductCarousel
               label="Instagram photos"
               itemLabel="Instagram photo"
-              showPlaybackControl
-              playLabel={copy?.play}
-              pauseLabel={copy?.pause}
               items={photos.map((photo, index) => {
                 const permalink = safeUrl(photo.permalink);
                 const content = (

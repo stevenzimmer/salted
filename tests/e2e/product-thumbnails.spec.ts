@@ -77,11 +77,12 @@ test("product cards and detail pages show the thumbnail for their current select
     })
     .click();
   for (const product of products) {
+    const search = new URLSearchParams({ filter: allFilter._key });
     const card = page
       .locator('.product-card[data-variant="storefront"]')
       .filter({
         has: page.locator(
-          `.product-heading a[href="/products/${product.slug}"]`,
+          `.product-heading a[href="/products/${product.slug}?${search}"]`,
         ),
       });
     await expect(card).toHaveCount(1);

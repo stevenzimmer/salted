@@ -14,8 +14,7 @@ import type {
   ReactNode,
   UIEvent,
 } from "react";
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
-import { hasText, clean } from "@/sanity/lib/content";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const AUTO_ADVANCE_MS = 6_000;
@@ -54,9 +53,6 @@ type HeroProductCarouselProps = {
   label?: string;
   itemLabel?: string;
   autoAdvance?: boolean;
-  showPlaybackControl?: boolean;
-  playLabel?: string;
-  pauseLabel?: string;
 };
 
 export function HeroProductCarousel({
@@ -64,14 +60,10 @@ export function HeroProductCarousel({
   label = "Explore the menu",
   itemLabel = "product",
   autoAdvance = true,
-  showPlaybackControl = false,
-  playLabel,
-  pauseLabel,
 }: HeroProductCarouselProps) {
   const viewportId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
   const environmentAllowsAutoplay = useSyncExternalStore(
@@ -80,11 +72,7 @@ export function HeroProductCarousel({
     () => false,
   );
   const isAutoAdvancing =
-    autoAdvance &&
-    environmentAllowsAutoplay &&
-    !isPaused &&
-    !isHovered &&
-    !hasFocus;
+    autoAdvance && environmentAllowsAutoplay && !isHovered && !hasFocus;
 
   useEffect(() => {
     if (!isAutoAdvancing || items.length < 2) return;
@@ -110,8 +98,8 @@ export function HeroProductCarousel({
     setIsHovered(false);
   }
 
-  function handleFocus(event: FocusEvent<HTMLDivElement>) {
-    setHasFocus(!event.target.closest("[data-carousel-playback]"));
+  function handleFocus() {
+    setHasFocus(true);
   }
 
   function handleBlur(event: FocusEvent<HTMLDivElement>) {
@@ -121,10 +109,6 @@ export function HeroProductCarousel({
     ) {
       setHasFocus(false);
     }
-  }
-
-  function handlePlaybackToggle() {
-    setIsPaused((paused) => !paused);
   }
 
   function handlePrevious() {
@@ -212,71 +196,49 @@ export function HeroProductCarousel({
         ))}
       </div>
       {items.length > 1 ? (
-        <>
-          <div className="flex items-center justify-between min-[360px]:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-10 rounded-full border-foreground/40 shadow-none min-[360px]:size-11"
-              aria-label={`Previous ${itemLabel}`}
-              aria-controls={viewportId}
-              onClick={handlePrevious}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-            <div
-              role="group"
-              aria-label={`Choose a ${itemLabel}`}
-              className="flex min-w-0 flex-wrap justify-center"
-            >
-              {items.map((item, index) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`Show ${item.name}`}
-                  aria-current={index === activeIndex ? "true" : undefined}
-                  aria-controls={viewportId}
-                  className="group flex min-h-11 w-6 shrink-0 items-center justify-center rounded-full focus-visible:outline-offset-0 xl:w-7"
-                  onClick={() => goToSlide(index)}
-                >
-                  <span className="size-1.5 rounded-full bg-foreground/45 transition-colors group-hover:bg-primary group-aria-current:bg-primary motion-reduce:transition-none" />
-                </button>
-              ))}
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-10 rounded-full border-foreground/40 shadow-none min-[360px]:size-11"
-              aria-label={`Next ${itemLabel}`}
-              aria-controls={viewportId}
-              onClick={handleNext}
-            >
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>
-          {showPlaybackControl && hasText(isPaused ? playLabel : pauseLabel) ? (
-            <div className="mt-2 flex justify-center">
-              <Button
+        <div className="flex items-center justify-between min-[360px]:gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-10 rounded-full border-foreground/40 shadow-none min-[360px]:size-11"
+            aria-label={`Previous ${itemLabel}`}
+            aria-controls={viewportId}
+            onClick={handlePrevious}
+          >
+            <ArrowLeft aria-hidden="true" />
+          </Button>
+          <div
+            role="group"
+            aria-label={`Choose a ${itemLabel}`}
+            className="flex min-w-0 flex-wrap justify-center"
+          >
+            {items.map((item, index) => (
+              <button
+                key={item.id}
                 type="button"
-                variant="ghost"
-                className="min-h-11 gap-2 font-heading text-sm tracking-wide"
-                data-carousel-playback
-                aria-label={clean(isPaused ? playLabel : pauseLabel)}
+                aria-label={`Show ${item.name}`}
+                aria-current={index === activeIndex ? "true" : undefined}
                 aria-controls={viewportId}
-                onClick={handlePlaybackToggle}
+                className="group flex min-h-11 w-6 shrink-0 items-center justify-center rounded-full focus-visible:outline-offset-0 xl:w-7"
+                onClick={() => goToSlide(index)}
               >
-                {isPaused ? (
-                  <Play aria-hidden="true" />
-                ) : (
-                  <Pause aria-hidden="true" />
-                )}
-                {isPaused ? playLabel : pauseLabel}
-              </Button>
-            </div>
-          ) : null}
-        </>
+                <span className="size-1.5 rounded-full bg-foreground/45 transition-colors group-hover:bg-primary group-aria-current:bg-primary motion-reduce:transition-none" />
+              </button>
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-10 rounded-full border-foreground/40 shadow-none min-[360px]:size-11"
+            aria-label={`Next ${itemLabel}`}
+            aria-controls={viewportId}
+            onClick={handleNext}
+          >
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        </div>
       ) : null}
       <p
         className="sr-only"

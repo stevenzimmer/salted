@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { Product } from "@/types/content";
 import type { CommerceCopy } from "../../../sanity.types";
@@ -7,6 +6,7 @@ import { hasImage, hasText } from "@/sanity/lib/content";
 import { Text } from "@/components/cms/text";
 import { ProductPurchase } from "./product-purchase";
 import { ProductCardImage } from "./product-images";
+import { ProductCardLink } from "./product-card-link";
 import { ProductSelectionProvider } from "./product-selection";
 type ProductCardProps = {
   product: Product;
@@ -61,9 +61,9 @@ export function ProductCard({
               <div className="product-heading">
                 {hasText(product.name) ? (
                   <Heading>
-                    <Link href={`/products/${product.slug}`}>
+                    <ProductCardLink slug={product.slug}>
                       {product.name}
-                    </Link>
+                    </ProductCardLink>
                   </Heading>
                 ) : null}
                 {price !== undefined ? (
@@ -83,13 +83,13 @@ export function ProductCard({
                     value={product.shortDescription}
                   />
                   {showDetailsLink && hasText(copy?.details) ? (
-                    <Link
+                    <ProductCardLink
                       className="product-details-link"
-                      href={`/products/${product.slug}`}
+                      slug={product.slug}
                     >
                       {copy.details}
                       <ArrowUpRight size={13} aria-hidden="true" />
-                    </Link>
+                    </ProductCardLink>
                   ) : null}
                 </div>
               </div>

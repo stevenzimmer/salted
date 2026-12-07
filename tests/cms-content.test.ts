@@ -213,6 +213,8 @@ test("the hero keeps the existing photo first and adds valid gallery photos in e
     ],
   });
   assert.match(html, /aria-roledescription="carousel"/);
+  assert.match(html, /aria-label="Next photo"/);
+  assert.doesNotMatch(html, /data-carousel-playback/);
   assert.deepEqual(
     Array.from(
       html.matchAll(/<figcaption[^>]*>([^<]*)<\/figcaption>/g),

@@ -13,6 +13,7 @@ import { Text } from "@/components/cms/text";
 import { CmsImage } from "@/components/cms/image";
 import { SectionHeading } from "@/components/content/section-heading";
 import { money } from "@/lib/format";
+import { productFilters } from "@/lib/product-filters";
 import { fetchContent } from "@/sanity/lib/fetch-content";
 import { PRODUCT_QUERY, RECIPES_QUERY } from "@/sanity/lib/queries";
 import { getGlobalContent } from "@/sanity/lib/data";
@@ -40,7 +41,7 @@ import {
 import { hasCopy, hasImage, hasText } from "@/sanity/lib/content";
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ size?: string | string[] }>;
+  searchParams: Promise<{ size?: string | string[]; filter?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: Props) {
@@ -125,7 +126,7 @@ async function ProductStructuredData({ slug }: { slug: string }) {
 }
 
 export default async function ProductPage({ params, searchParams }: Props) {
-  const [{ slug }, { size }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { size, filter }] = await Promise.all([params, searchParams]);
   const [doc, recipeDocs, { commerce, products }] = await Promise.all([
     fetchContent(PRODUCT_QUERY, { slug }),
     fetchContent(RECIPES_QUERY),
@@ -134,6 +135,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const product = doc ? mapProduct(doc) : null;
   if (!product) notFound();
   const c = commerce?.product;
+  const returnFilter = productFilters(c).find(({ key }) => key === filter);
+  const backHref = returnFilter
+    ? `/?${new URLSearchParams({ filter: returnFilter.key })}#products`
+    : "/#products";
   const activeVariants = product.variants.filter(
     (option) => option.active !== false,
   );
@@ -177,7 +182,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     <div className="shell">
       <ProductStructuredData slug={slug} />
       {hasText(c?.back) ? (
-        <Link href="/#products" className="back-link">
+        <Link href={backHref} className="back-link">
           <ArrowLeft size={15} aria-hidden="true" />
           {c.back}
         </Link>

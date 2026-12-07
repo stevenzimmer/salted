@@ -89,7 +89,6 @@ export function Hero({ page }: { page: Homepage }) {
               items={slides}
               label="Bakery photos"
               itemLabel="photo"
-              autoAdvance={false}
             />
           )}
         </div>
