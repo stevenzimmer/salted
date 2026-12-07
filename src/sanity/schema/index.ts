@@ -520,7 +520,22 @@ const singletons = Object.entries(copyFields).map(([name, groups]) =>
                           description:
                             "Optional pickup guidance. The next order deadline appears automatically.",
                         })
-                      : text(field),
+                      : field === "nextPickupMonthNotice"
+                        ? defineField({
+                            ...text(field),
+                            description:
+                              "Optional message below the pickup calendar. Include {month}, {date}, and {time} to show the next pickup month and its Pacific opening time.",
+                            validation: (rule) =>
+                              rule.custom(
+                                (value) =>
+                                  !hasText(value) ||
+                                  ["{month}", "{date}", "{time}"].every(
+                                    (token) => value.includes(token),
+                                  ) ||
+                                  "Include {month}, {date}, and {time}.",
+                              ),
+                          })
+                        : text(field),
           ),
         }),
       ),

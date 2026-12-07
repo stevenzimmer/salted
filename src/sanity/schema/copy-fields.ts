@@ -277,6 +277,7 @@ export const copyFields = {
       "backToBag",
       "dateHeading",
       "dateIntro",
+      "nextPickupMonthNotice",
       "unavailableHeading",
       "unavailableBody",
       "editBag",

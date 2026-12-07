@@ -2026,6 +2026,13 @@
               },
               "optional": true
             },
+            "nextPickupMonthNotice": {
+              "type": "objectAttribute",
+              "value": {
+                "type": "string"
+              },
+              "optional": true
+            },
             "unavailableHeading": {
               "type": "objectAttribute",
               "value": {

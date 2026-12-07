@@ -6,7 +6,11 @@ import {
   pickupDateForCart,
   validPickupDates,
 } from "../src/lib/availability";
-import { pickupCalendarInput, pickupCutoff } from "../src/lib/pickup-policy";
+import {
+  nextPickupMonthRelease,
+  pickupCalendarInput,
+  pickupCutoff,
+} from "../src/lib/pickup-policy";
 import { scheduleInput } from "../src/lib/schedule-validation";
 import type { Catalog } from "../src/commerce/catalog";
 
@@ -50,16 +54,25 @@ test("the menu shows the first orderable Friday and hides dates without offering
   assert.equal(nextMenuPickup({ dates: [], availability: [] }, now), undefined);
 });
 
-test("future Fridays open by default with no database rows, weekly menus, stock or upper calendar horizon", () => {
+test("Fridays in the open month need no database rows, weekly menus, or stock", () => {
   const schedule = scheduleInput.parse(
     JSON.parse(JSON.stringify(buildPickupSchedule(catalog, null))),
   );
   assert.deepEqual(schedule.dates, []);
   assert.deepEqual(schedule.availability, []);
-  assert.equal(validPickupDates(cart, schedule, now)[0].date, "2026-11-13");
+  assert.deepEqual(
+    validPickupDates(cart, schedule, now).map(({ date }) => date),
+    ["2026-11-13", "2026-11-20", "2026-11-27"],
+  );
   assert.ok(pickupDateForCart(cart, schedule, "2026-11-13", now));
-  assert.ok(pickupDateForCart(cart, schedule, "2098-01-03", now));
-  for (const day of ["2026-11-12", "2026-11-14", "2026-11-06", "2026-02-30"])
+  for (const day of [
+    "2026-11-12",
+    "2026-11-14",
+    "2026-11-06",
+    "2026-02-30",
+    "2026-12-04",
+    "2098-01-03",
+  ])
     assert.equal(pickupDateForCart(cart, schedule, day, now), undefined);
 });
 
@@ -106,7 +119,7 @@ test("extra weekdays are ordered with Fridays, deduplicated, and subject to blac
     "2026-11-13",
   );
   assert.equal(pickupDateForCart(cart, schedule, "2026-11-12", now), undefined);
-  assert.ok(pickupDateForCart(cart, schedule, "2098-01-04", now));
+  assert.equal(pickupDateForCart(cart, schedule, "2098-01-04", now), undefined);
   assert.equal(
     pickupDateForCart(
       cart,
@@ -115,6 +128,70 @@ test("extra weekdays are ordered with Fridays, deduplicated, and subject to blac
       now,
     ),
     undefined,
+  );
+});
+
+test("December's last published pickup cutoff releases January and only January", () => {
+  const schedule = buildPickupSchedule(
+    catalog,
+    ["2026-12-18", "2026-12-25", "2027-01-01"],
+    ["2026-12-15", "2026-12-24"],
+  );
+  const cutoff = new Date("2026-12-23T07:59:59Z");
+  const before = new Date(cutoff.getTime() - 1);
+  const december = nextMenuPickup(schedule, before);
+  assert.ok(december && schedule.recurring);
+  assert.deepEqual(nextPickupMonthRelease(schedule.recurring, december), {
+    firstPickupDate: "2027-01-08",
+    opensAt: cutoff,
+  });
+  assert.deepEqual(
+    validPickupDates(cart, schedule, before).map(({ date }) => date),
+    ["2026-12-24"],
+  );
+  assert.equal(nextMenuPickup(schedule, before)?.date, "2026-12-24");
+  assert.equal(
+    pickupDateForCart(cart, schedule, "2027-01-08", before),
+    undefined,
+  );
+  assert.deepEqual(
+    validPickupDates(cart, schedule, cutoff).map(({ date }) => date),
+    ["2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29"],
+  );
+  assert.equal(nextMenuPickup(schedule, cutoff)?.date, "2027-01-08");
+  assert.equal(
+    pickupDateForCart(cart, schedule, "2026-12-24", cutoff),
+    undefined,
+  );
+  assert.equal(
+    pickupDateForCart(cart, schedule, "2027-02-05", cutoff),
+    undefined,
+  );
+});
+
+test("an unreleased month with no pickup dates is skipped after the open month closes", () => {
+  const schedule = buildPickupSchedule(catalog, [
+    "2027-02-05",
+    "2027-02-12",
+    "2027-02-19",
+    "2027-02-26",
+  ]);
+  const cutoff = pickupCutoff("2027-01-29");
+  const before = new Date(cutoff.getTime() - 1);
+  const january = nextMenuPickup(schedule, before);
+  assert.ok(january && schedule.recurring);
+  assert.deepEqual(nextPickupMonthRelease(schedule.recurring, january), {
+    firstPickupDate: "2027-03-05",
+    opensAt: cutoff,
+  });
+  assert.equal(nextMenuPickup(schedule, before)?.date, "2027-01-29");
+  assert.equal(
+    pickupDateForCart(cart, schedule, "2027-03-05", before),
+    undefined,
+  );
+  assert.deepEqual(
+    validPickupDates(cart, schedule, cutoff).map(({ date }) => date),
+    ["2027-03-05", "2027-03-12", "2027-03-19", "2027-03-26"],
   );
 });
 

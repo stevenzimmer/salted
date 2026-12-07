@@ -53,9 +53,7 @@ export function CartDrawer() {
   const lines = resolveCart(items, products);
   const subtotal = cartSubtotal(items, products);
   const dates = validPickupDates(items, schedule);
-  const selected = selectedDate
-    ? pickupDateForCart(items, schedule, selectedDate)
-    : undefined;
+  const selected = dates.find((date) => date.date === selectedDate);
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const visibleStep = items.length === 0 ? "bag" : step;
   const lastViewedStep = useRef<CheckoutStep | null>(null);
@@ -379,11 +377,8 @@ export function CartDrawer() {
               dates={dates}
               selected={selected?.date}
               onSelect={selectPickupDate}
-              isAvailable={
-                schedule.recurring
-                  ? (day) => Boolean(pickupDateForCart(items, schedule, day))
-                  : undefined
-              }
+              pickupCalendar={schedule.recurring}
+              nextMonthNotice={c?.nextPickupMonthNotice}
             />
             {dates.length === 0 &&
             [c?.unavailableHeading, c?.unavailableBody, c?.editBag].some(

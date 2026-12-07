@@ -5,7 +5,7 @@ import type {
   ProductAvailability,
 } from "@/types/content";
 import { pacificToday } from "@/data/pickup-dates";
-import { scheduledPickup, upcomingPickups } from "./pickup-policy";
+import { openPickupMonth } from "./pickup-policy";
 import { MAX_CART_QUANTITY } from "./cart";
 
 export function isPickupOpen(date: PickupDate, now = new Date()): boolean {
@@ -16,12 +16,13 @@ export function isPickupOpen(date: PickupDate, now = new Date()): boolean {
   );
 }
 
-export function nextMenuPickup(schedule: MockSchedule, now = new Date()) {
+export function nextMenuPickup(
+  schedule: MockSchedule,
+  now = new Date(),
+): PickupDate | undefined {
   const recurring = schedule.recurring;
   if (!recurring?.offerings.length) return undefined;
-  return upcomingPickups(recurring, now).find((date) =>
-    isPickupOpen(date, now),
-  );
+  return openPickupMonth(recurring, now)[0];
 }
 
 export function inventoryFor(
@@ -46,12 +47,28 @@ export function validPickupDates(
   schedule: MockSchedule,
   now = new Date(),
 ): PickupDate[] {
-  if (schedule.recurring)
-    return upcomingPickups(schedule.recurring, now).flatMap((date) => {
-      const available = pickupDateForCart(items, schedule, date.date, now);
-      return available ? [available] : [];
-    });
   if (items.length === 0) return [];
+  if (schedule.recurring) {
+    const quantities = new Map<string, number>();
+    const { offerings } = schedule.recurring;
+    for (const item of items) {
+      const key = `${item.productId}:${item.variantId}`;
+      const quantity = item.quantity + (quantities.get(key) ?? 0);
+      if (
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity < 1 ||
+        quantity > MAX_CART_QUANTITY ||
+        !offerings.some(
+          (offering) =>
+            offering.productId === item.productId &&
+            offering.variantId === item.variantId,
+        )
+      )
+        return [];
+      quantities.set(key, quantity);
+    }
+    return openPickupMonth(schedule.recurring, now);
+  }
   // Aggregate first: duplicate lines must never bypass the inventory comparison.
   const quantities = new Map<string, CartItem>();
   for (const item of items) {
@@ -84,31 +101,9 @@ export function pickupDateForCart(
   day: string,
   now = new Date(),
 ): PickupDate | undefined {
-  if (!schedule.recurring)
-    return validPickupDates(items, schedule, now).find(
-      (date) => date.date === day,
-    );
-  const { offerings } = schedule.recurring;
-  const date = scheduledPickup(day, schedule.recurring);
-  if (!date || !isPickupOpen(date, now) || items.length === 0) return undefined;
-  const quantities = new Map<string, number>();
-  for (const item of items) {
-    const key = `${item.productId}:${item.variantId}`;
-    const quantity = item.quantity + (quantities.get(key) ?? 0);
-    if (
-      !Number.isSafeInteger(item.quantity) ||
-      item.quantity < 1 ||
-      quantity > MAX_CART_QUANTITY ||
-      !offerings.some(
-        (offering) =>
-          offering.productId === item.productId &&
-          offering.variantId === item.variantId,
-      )
-    )
-      return undefined;
-    quantities.set(key, quantity);
-  }
-  return date;
+  return validPickupDates(items, schedule, now).find(
+    (date) => date.date === day,
+  );
 }
 
 export function maximumInventory(

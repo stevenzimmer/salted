@@ -44,23 +44,46 @@ export function scheduledPickup(
   };
 }
 
-// Calendar navigation and checkout can also validate dates outside this initial list.
-export function upcomingPickups(
+export function openPickupMonth(
   calendar: PickupCalendar,
   now = new Date(),
 ): PickupDate[] {
   const today = pacificToday(now);
-  const first = new Date(`${today}T12:00:00Z`);
-  first.setUTCDate(first.getUTCDate() + 1);
-  while (first.getUTCDay() !== pickupConfig.weekday)
-    first.setUTCDate(first.getUTCDate() + 1);
-  const days = new Set(calendar.extraPickupDates.filter((day) => day > today));
-  for (let index = 0; index < 12 + calendar.blackoutDates.length; index++) {
-    days.add(first.toISOString().slice(0, 10));
-    first.setUTCDate(first.getUTCDate() + 7);
+  const monthStart = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+
+  // Release the earliest month with a cutoff still open, even if it starts
+  // after today's Pacific month. The finite blackout list guarantees a Friday.
+  for (; ; monthStart.setUTCMonth(monthStart.getUTCMonth() + 1)) {
+    const month = monthStart.toISOString().slice(0, 7);
+    const days = new Set(
+      calendar.extraPickupDates.filter((day) => day.startsWith(month)),
+    );
+    const friday = new Date(monthStart);
+    const firstWeekday = (pickupConfig.weekday - friday.getUTCDay() + 7) % 7;
+    friday.setUTCDate(1 + firstWeekday);
+    while (friday.getUTCMonth() === monthStart.getUTCMonth()) {
+      days.add(friday.toISOString().slice(0, 10));
+      friday.setUTCDate(friday.getUTCDate() + 7);
+    }
+
+    const open = [...days].sort().flatMap((day) => {
+      if (day <= today) return [];
+      const pickup = scheduledPickup(day, calendar);
+      return pickup && Date.parse(pickup.orderCutoff) > now.getTime()
+        ? [pickup]
+        : [];
+    });
+    if (open.length) return open;
   }
-  return [...days].sort().flatMap((day) => {
-    const pickup = scheduledPickup(day, calendar);
-    return pickup ? [pickup] : [];
-  });
+}
+
+export function nextPickupMonthRelease(
+  calendar: PickupCalendar,
+  lastPickup: PickupDate,
+): { firstPickupDate: string; opensAt: Date } | undefined {
+  const opensAt = new Date(lastPickup.orderCutoff);
+  const [firstPickup] = openPickupMonth(calendar, opensAt);
+  return firstPickup
+    ? { firstPickupDate: firstPickup.date, opensAt }
+    : undefined;
 }

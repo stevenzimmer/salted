@@ -339,6 +339,7 @@ export type CommerceCopy = {
     backToBag?: string;
     dateHeading?: string;
     dateIntro?: string;
+    nextPickupMonthNotice?: string;
     unavailableHeading?: string;
     unavailableBody?: string;
     editBag?: string;
@@ -1188,6 +1189,7 @@ export type GLOBAL_QUERY_RESULT = {
       backToBag?: string;
       dateHeading?: string;
       dateIntro?: string;
+      nextPickupMonthNotice?: string;
       unavailableHeading?: string;
       unavailableBody?: string;
       editBag?: string;

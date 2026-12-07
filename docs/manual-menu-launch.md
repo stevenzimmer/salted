@@ -10,7 +10,11 @@ Product cards and detail pages initially show the product's main CMS image with 
 
 Open **Studio → Pickup Info**. Add a date under **Extra pickup dates** and publish to offer it. Use **Pickup blackout dates** to close a default Friday or an extra date to new orders. If a date appears in both lists, the blackout wins. Clear a blackout and publish to restore a default Friday or a date still listed as extra. Draft changes take effect when published.
 
-The announcement bar and **Pickup Info** page show the deadline for the earliest pickup that still accepts orders. The bar visibility switch is in **Site Settings → Announcement bar**. An open tab refreshes its storefront data at the cutoff. Checkout validates the current published schedule and active catalog before creating a new attempt. If a date closes after a customer opens the calendar, checkout rejects the date and preserves the bag. Calendar navigation can find future eligible dates beyond the initial window.
+The pickup calendar shows one month at a time. Once the last eligible pickup in that month reaches its Pacific cutoff, the next month with an open pickup date is released automatically. Blackouts and extra dates can move the release time. Customers cannot navigate between months. Checkout enforces the same release rule.
+
+**Commerce Copy → Cart → Next pickup month notice** controls the message below the calendar. Use `{month}`, `{date}`, and `{time}` for the next pickup month and its Pacific opening date and time. Clearing the field hides the message.
+
+The announcement bar and **Pickup Info** page show the deadline for the earliest pickup that still accepts orders. The bar visibility switch is in **Site Settings → Announcement bar**. An open tab refreshes its storefront data at the cutoff. Checkout validates the current published schedule and active catalog before creating a new attempt. If a date closes after a customer opens the calendar, checkout rejects the date and preserves the bag.
 
 ## Transactional ownership and rollout
 
@@ -26,7 +30,7 @@ A blackout affects new checkout creation after its published read. Sanity public
 
 `npm test` covers default Fridays, extra dates, blackout precedence, whole-cart activation, and exact Pacific cutoffs across DST. `npm run test:integration` uses a separate migrated `TEST_DATABASE_URL` to check lazy date creation, including extra dates, and preservation of saved commitments. Stripe envelopes in this suite are synthetic.
 
-The mobile browser regression is `tests/e2e/pickup-blackouts.spec.ts`: it checks the actual availability API uses recurring rules, navigates six months forward using the server-provided schedule, and verifies that focus, the former polling interval and a simulated checkout rejection make no browser availability requests. `tests/e2e/variant-selection.spec.ts` checks size selection and bag quantities before choosing a pickup date. These tests do not change shared CMS content or create payments. Unit tests retain empty-schedule and blackout coverage.
+The mobile browser regression in `tests/e2e/pickup-blackouts.spec.ts` checks that the calendar displays the released month, blocks month navigation, and switches to the next month when the final cutoff passes while the drawer is open. It also checks that the browser makes no availability API requests on focus, after the former polling interval, or after a simulated checkout rejection. `tests/e2e/variant-selection.spec.ts` checks size selection and bag quantities before choosing a pickup date. These tests do not change shared CMS content or create payments. Unit tests cover exact monthly rollover and months without pickups.
 
 The opt-in `MANUAL_MENU_QA=true` payment suite retains its filename for compatibility, but now chooses default-open Fridays. Run it only against an isolated test server/database and official Stripe CLI forwarding. It creates real sandbox payments; it is separate from synthetic integration evidence. No payment creation or webhook delivery is implied by passing the default-open browser test.
 

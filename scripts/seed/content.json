@@ -784,6 +784,7 @@
       "backToBag": "Back to your bag",
       "dateHeading": "When do you want\nyour bread?",
       "dateIntro": "Pick a Friday that works for you. Only dates with enough of everything in your bag are available.",
+      "nextPickupMonthNotice": "{month} orders will open on {date} at {time} Pacific.",
       "unavailableHeading": "No Fridays fit this bag just yet.",
       "unavailableBody": "A product, size, or quantity is unavailable across the upcoming dates. Adjust your bag to find a Friday.",
       "editBag": "Edit your bag",

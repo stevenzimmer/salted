@@ -65,6 +65,9 @@ async function fixture() {
   const day = new Date("2098-01-03T12:00:00Z");
   while (day.getUTCDay() !== 5) day.setUTCDate(day.getUTCDate() + 1);
   day.setUTCDate(day.getUTCDate() + index++ * 7);
+  const pickupTime = new Date(
+    pickupCutoff(day.toISOString().slice(0, 10)).getTime() - 1,
+  );
   const pickup = await dbTest((db) =>
     openPickupDate(db, day.toISOString().slice(0, 10)),
   );
@@ -86,6 +89,7 @@ async function fixture() {
     stripeMode?: StripeMode,
     allowPromotionCodes?: boolean,
     extraPickupDates: string[] = [],
+    now = pickupTime,
   ) =>
     dbTest((db) =>
       createCheckoutAttempt(
@@ -106,6 +110,7 @@ async function fixture() {
         }),
         resolveMarketingConsent(request, request.marketingConsentText),
         { blackoutDates, extraPickupDates },
+        () => now,
       ),
     );
   const savedOrder = (attempt: Attempt) =>
@@ -229,6 +234,7 @@ async function fixture() {
     });
   return {
     pickup,
+    pickupTime,
     input,
     lines,
     create,
@@ -347,17 +353,22 @@ test("concurrent retries create one order; a failed database transaction leaves 
     ]);
     assert.equal(a.id, b.id);
     await assert.rejects(
-      dbTest((db) =>
-        createCheckoutAttempt(
+      dbTest((db) => {
+        const input = { ...f.input, requestKey: randomUUID() };
+        return createCheckoutAttempt(
           db,
-          { ...f.input, requestKey: randomUUID() },
+          input,
           randomUUID(),
           f.lines,
           () => {
             throw new Error("Injected failure before commit");
           },
-        ),
-      ),
+          undefined,
+          undefined,
+          () => f.pickupTime,
+        );
+      }),
+      /Injected failure before commit/,
     );
     assert.deepEqual(await f.counts(), { orders: 1, inventory: 0, holds: 0 });
     await assert.rejects(
@@ -467,7 +478,9 @@ test("a future Friday needs no pre-existing row; concurrent first checkouts shar
       catalog,
       pickupCalendarInput.parse({}),
     );
-    assert.ok(pickupDateForCart(f.input.items, schedule, f.pickup.date));
+    assert.ok(
+      pickupDateForCart(f.input.items, schedule, f.pickup.date, f.pickupTime),
+    );
     const attempts = await Promise.all(
       Array.from({ length: 4 }, () =>
         f.create({ ...f.input, requestKey: randomUUID() }),
@@ -497,15 +510,13 @@ test("checkout lazily creates a published extra day and keeps the saved commitme
   saturday.setUTCDate(saturday.getUTCDate() + 1);
   const day = saturday.toISOString().slice(0, 10);
   const input = { ...f.input, pickupDate: day };
+  const now = new Date(pickupCutoff(day).getTime() - 1);
+  const create = (extra: string[], blackout: string[] = []) =>
+    f.create(input, undefined, blackout, undefined, undefined, extra, now);
   try {
-    await assert.rejects(f.create(input), { code: "pickup_closed" });
-    await assert.rejects(
-      f.create(input, undefined, [day], undefined, undefined, [day]),
-      { code: "pickup_closed" },
-    );
-    const attempt = await f.create(input, undefined, [], undefined, undefined, [
-      day,
-    ]);
+    await assert.rejects(create([]), { code: "pickup_closed" });
+    await assert.rejects(create([day], [day]), { code: "pickup_closed" });
+    const attempt = await create([day]);
     const [saved] = await dbTest((db) =>
       db.select().from(pickupDates).where(eq(pickupDates.date, day)),
     );
@@ -520,6 +531,28 @@ test("checkout lazily creates a published extra day and keeps the saved commitme
       db.select().from(pickupDates).where(eq(pickupDates.date, day)),
     );
     if (saved) f.pickup.id = saved.id;
+    await f.cleanup();
+  }
+});
+test("a new checkout for next month is blocked until the last cutoff", async () => {
+  const f = await fixture();
+  const previousFriday = new Date(`${f.pickup.date.slice(0, 7)}-01T12:00:00Z`);
+  previousFriday.setUTCDate(0);
+  previousFriday.setUTCDate(
+    previousFriday.getUTCDate() - ((previousFriday.getUTCDay() + 2) % 7),
+  );
+  const cutoff = pickupCutoff(previousFriday.toISOString().slice(0, 10));
+  const owner = randomUUID();
+  const createAt = (now: Date) =>
+    f.create(f.input, owner, [], undefined, undefined, [], now);
+  try {
+    await assert.rejects(createAt(new Date(cutoff.getTime() - 1)), {
+      code: "pickup_closed",
+    });
+    assert.equal((await f.counts()).orders, 0);
+    const attempt = await createAt(cutoff);
+    assert.equal((await f.savedOrder(attempt)).pickupDateId, f.pickup.id);
+  } finally {
     await f.cleanup();
   }
 });

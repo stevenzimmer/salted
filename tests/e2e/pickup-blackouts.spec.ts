@@ -1,9 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { scheduleInput } from "../../src/lib/schedule-validation";
-import { calendarDate, dateKey } from "../../src/lib/format";
-import { nextMenuPickup, pickupDateForCart } from "../../src/lib/availability";
+import { calendarDate } from "../../src/lib/format";
+import { nextMenuPickup } from "../../src/lib/availability";
+import { openPickupMonth } from "../../src/lib/pickup-policy";
+import { pickupConfig } from "../../src/data/pickup-config";
+import type { PickupDate } from "../../src/types/content";
 
-test("server-provided pickup dates remain selectable without client availability refreshes", async ({
+test("the mobile calendar locks navigation and rolls over at the last cutoff", async ({
   page,
   request,
 }) => {
@@ -23,7 +26,12 @@ test("server-provided pickup dates remain selectable without client availability
   await page.route("**/api/commerce/availability", (route) =>
     route.fulfill({ status: 503, json: { dates: [], availability: [] } }),
   );
-  await page.clock.install();
+  const now = new Date();
+  const calendar = schedule.recurring;
+  const dates = openPickupMonth(calendar, now);
+  const last = dates.at(-1);
+  if (!last) throw new Error("An open pickup date is required.");
+  await page.clock.install({ time: now });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const card = page.locator("article").filter({
@@ -38,29 +46,56 @@ test("server-provided pickup dates remain selectable without client availability
   await dialog.getByRole("button", { name: /^Checkout/ }).click();
   const grid = dialog.getByRole("grid");
   await expect(grid).toBeVisible();
+  async function expectOpeningNotice(lastPickup: PickupDate) {
+    const opensAt = new Date(lastPickup.orderCutoff);
+    const [nextPickup] = openPickupMonth(calendar, opensAt);
+    const month = calendarDate(nextPickup.date).toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    });
+    const notice = dialog
+      .locator(".pickup-calendar")
+      .getByRole("status")
+      .filter({
+        hasText: month,
+      });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(
+      opensAt.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: pickupConfig.timezone,
+      }),
+    );
+    await expect(notice).toContainText(
+      opensAt.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: pickupConfig.timezone,
+      }),
+      { ignoreCase: true },
+    );
+  }
+  await expectOpeningNotice(last);
   const available = grid.locator("button:not([disabled])");
+  const availableLabels = () =>
+    available.evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("data-day")),
+    );
+  const labels = dates.map(({ date }) =>
+    calendarDate(date).toLocaleDateString("en-US"),
+  );
   await expect(available.first()).toBeVisible();
-  // Navigation has no artificial last month or pre-created database-date limit.
-  for (let index = 0; index < 6; index++)
-    await dialog.getByRole("button", { name: /next month/i }).click();
-  const dayLabels = await available.evaluateAll((buttons) =>
-    buttons.map((button) => button.getAttribute("data-day")),
-  );
-  expect(dayLabels.length).toBeGreaterThan(0);
-  const activeItems = schedule.recurring.offerings
-    .slice(0, 1)
-    .map((offering) => ({
-      ...offering,
-      quantity: 1,
-    }));
-  for (const label of dayLabels)
-    expect(
-      pickupDateForCart(activeItems, schedule, dateKey(new Date(label ?? ""))),
-    ).toBeDefined();
-  const day = dateKey(new Date(dayLabels[0] ?? ""));
-  const selectedButton = grid.locator(
-    `button[data-day="${calendarDate(day).toLocaleDateString("en-US")}"]`,
-  );
+  await expect(
+    dialog.getByRole("button", { name: /(?:next|previous) month/i }),
+  ).toHaveCount(0);
+  const selectedButton = available.first();
+  await selectedButton.focus();
+  expect(await availableLabels()).toEqual(labels);
+  for (const key of ["PageDown", "PageUp"]) {
+    await selectedButton.press(key);
+    expect(await availableLabels()).toEqual(labels);
+  }
   await selectedButton.click();
   await expect(
     dialog.getByRole("status").filter({ hasText: /^Selected / }),
@@ -88,6 +123,23 @@ test("server-provided pickup dates remain selectable without client availability
     "This pickup date is unavailable.",
   );
   await expect(payment).toBeEnabled();
+
+  const cutoff = new Date(last.orderCutoff);
+  const nextDates = openPickupMonth(calendar, cutoff);
+  const browserNow = await page.evaluate(() => Date.now());
+  await page.clock.fastForward(cutoff.getTime() - browserNow + 1);
+  await expect
+    .poll(availableLabels)
+    .toEqual(
+      nextDates.map(({ date }) =>
+        calendarDate(date).toLocaleDateString("en-US"),
+      ),
+    );
+  await expect(payment).toHaveCount(0);
+  const nextLast = nextDates.at(-1);
+  if (!nextLast)
+    throw new Error("An open pickup date is required after rollover.");
+  await expectOpeningNotice(nextLast);
   expect(availabilityRequests).toEqual([]);
 });
 
