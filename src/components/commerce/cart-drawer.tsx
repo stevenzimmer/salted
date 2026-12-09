@@ -333,7 +333,7 @@ export function CartDrawer() {
                 </article>
               ))}
               {upsellProduct && upsellVariant ? (
-                <article className="flex items-start gap-4 border-b border-border py-5">
+                <article className="mt-auto flex shrink-0 items-start gap-4 border-t border-border py-5">
                   {hasImage(upsellProduct.image) ? (
                     <div className="relative aspect-[84/108] w-16 shrink-0">
                       <CmsImage
@@ -410,15 +410,6 @@ export function CartDrawer() {
                   {c.checkout} — {money(subtotal)}
                   <ArrowRight size={17} aria-hidden="true" />
                 </button>
-              ) : null}
-              {hasText(c?.keepShopping) ? (
-                <Link
-                  href="/#products"
-                  className="text-button"
-                  onClick={findYourGoodStuff}
-                >
-                  {c.keepShopping}
-                </Link>
               ) : null}
             </div>
           </>
