@@ -335,7 +335,7 @@ export function CartDrawer() {
               {upsellProduct && upsellVariant ? (
                 <article className="flex items-start gap-4 border-b border-border py-5">
                   {hasImage(upsellProduct.image) ? (
-                    <div className="w-16 shrink-0">
+                    <div className="relative aspect-[84/108] w-16 shrink-0">
                       <CmsImage
                         image={upsellProduct.image}
                         aspectRatio={84 / 108}
