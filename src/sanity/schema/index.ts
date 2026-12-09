@@ -539,6 +539,29 @@ const singletons = Object.entries(copyFields).map(([name, groups]) =>
           ),
         }),
       ),
+      ...(name === "commerceCopy"
+        ? [
+            defineField({
+              name: "cartUpsell",
+              title: "Cart upsell",
+              type: "object",
+              fields: [
+                defineField({
+                  name: "product",
+                  type: "reference",
+                  to: [{ type: "product" }],
+                  weak: true,
+                  description:
+                    "Choose the product to offer in the bag. Clear this field to hide the offer.",
+                }),
+                defineField({
+                  ...text("blurb"),
+                  description: "Optional copy about the selected product.",
+                }),
+              ],
+            }),
+          ]
+        : []),
       ...(name === "siteSettings"
         ? [
             ...(["headerNavigation", "footerNavigation"] as const).map(

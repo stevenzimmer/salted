@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CmsImage } from "@/components/cms/image";
 import { Text } from "@/components/cms/text";
+import { Button } from "@/components/ui/button";
 import { hasText, hasImage, clean, interpolate } from "@/sanity/lib/content";
 import {
   ArrowLeft,
@@ -13,6 +14,7 @@ import {
   MapPin,
   Check,
   Trash2,
+  Plus,
 } from "lucide-react";
 import {
   Sheet,
@@ -44,6 +46,7 @@ export function CartDrawer() {
     schedule,
     open,
     setOpen,
+    addItem,
     setQuantity,
     removeItem,
     restoreFocus,
@@ -57,6 +60,7 @@ export function CartDrawer() {
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const visibleStep = items.length === 0 ? "bag" : step;
   const lastViewedStep = useRef<CheckoutStep | null>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const wasUnavailable = useRef(false);
   const skipFocusRestore = useRef(false);
   const scrollToProductsAfterClose = useRef(false);
@@ -156,6 +160,19 @@ export function CartDrawer() {
   }
 
   const c = commerce?.cart;
+  const upsell = commerce?.cartUpsell;
+  const upsellProductRef = clean(upsell?.product?._ref);
+  const upsellProduct = upsellProductRef
+    ? products.find(
+        (product) =>
+          product._id.replace(/^drafts\./, "") === upsellProductRef &&
+          product.active &&
+          !items.some((item) => item.productId === product.id),
+      )
+    : undefined;
+  const upsellVariant = upsellProduct?.variants.find(
+    (variant) => variant.active !== false,
+  );
   const heading =
     visibleStep === "bag"
       ? c?.bagHeading
@@ -315,8 +332,67 @@ export function CartDrawer() {
                   </div>
                 </article>
               ))}
+              {upsellProduct && upsellVariant ? (
+                <article className="flex items-start gap-4 border-b border-border py-5">
+                  {hasImage(upsellProduct.image) ? (
+                    <div className="w-16 shrink-0">
+                      <CmsImage
+                        image={upsellProduct.image}
+                        aspectRatio={84 / 108}
+                        documentType={upsellProduct._type}
+                        documentId={upsellProduct._id}
+                        path="image"
+                        sizes="64px"
+                      />
+                    </div>
+                  ) : null}
+                  <div className="min-w-0 flex-1">
+                    {hasText(upsellProduct.name) ? (
+                      <h3 className="text-base font-medium">
+                        <Link
+                          href={`/products/${upsellProduct.slug}`}
+                          onClick={closeForNavigation}
+                        >
+                          {upsellProduct.name}
+                        </Link>
+                      </h3>
+                    ) : null}
+                    <Text
+                      className="mt-1 text-sm leading-relaxed text-muted-foreground"
+                      value={upsell?.blurb}
+                    />
+                    {clean(upsellVariant.label).trim() !==
+                    clean(upsellProduct.name).trim() ? (
+                      <Text
+                        className="mt-1 text-xs text-muted-foreground"
+                        value={upsellVariant.label}
+                      />
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-3"
+                      aria-label={`Add ${clean(upsellProduct.name).trim() || "suggested product"}, ${clean(upsellVariant.label)}, ${money(upsellVariant.price)}`}
+                      onClick={() => {
+                        if (
+                          addItem({
+                            productId: upsellProduct.id,
+                            variantId: upsellVariant.id,
+                            quantity: 1,
+                          })
+                        ) {
+                          summaryRef.current?.focus();
+                        }
+                      }}
+                    >
+                      <Plus aria-hidden="true" />
+                      Add · {money(upsellVariant.price)}
+                    </Button>
+                  </div>
+                </article>
+              ) : null}
             </div>
-            <div className="cart-summary">
+            <div className="cart-summary" ref={summaryRef} tabIndex={-1}>
               <div className="subtotal-row">
                 <Text as="span" value={c?.subtotal} />
                 <span>{money(subtotal)}</span>

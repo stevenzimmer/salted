@@ -129,68 +129,6 @@ export type ProductCategoryReference = {
   [internalGroqTypeReferenceTo]?: "productCategory";
 };
 
-export type RecipeReference = {
-  _ref: string;
-  _type: "reference";
-  _weak?: boolean;
-  [internalGroqTypeReferenceTo]?: "recipe";
-};
-
-export type Product = {
-  _id: string;
-  _type: "product";
-  _createdAt: string;
-  _updatedAt: string;
-  _rev: string;
-  internalName: string;
-  id: string;
-  slug: Slug;
-  category: ProductCategoryReference;
-  tier: "classic" | "specialty";
-  active?: boolean;
-  displayOrder?: number;
-  displayName?: string;
-  eyebrow?: string;
-  badge?: string;
-  shortDescription?: string;
-  description?: string;
-  servingDescription?: string;
-  storageSummary?: string;
-  reheatingSummary?: string;
-  image?: ImageWithAlt;
-  gallery?: Array<
-    {
-      _key: string;
-    } & ImageWithAlt
-  >;
-  ingredients?: Array<string>;
-  allergens?: Array<string>;
-  dietaryLabels?: Array<string>;
-  variants?: Array<
-    {
-      _key: string;
-    } & ProductVariant
-  >;
-  relatedRecipes?: Array<
-    {
-      _key: string;
-    } & RecipeReference
-  >;
-  relatedProducts?: Array<
-    {
-      _key: string;
-    } & ProductReference
-  >;
-  keepUnavailableIndexed?: boolean;
-  seo?: Seo;
-};
-
-export type Slug = {
-  _type: "slug";
-  current: string;
-  source?: string;
-};
-
 export type CommerceCopy = {
   _id: string;
   _type: "commerceCopy";
@@ -369,7 +307,73 @@ export type CommerceCopy = {
     cta?: string;
     seoTitle?: string;
   };
+  cartUpsell?: {
+    product?: ProductReference;
+    blurb?: string;
+  };
   seo?: Seo;
+};
+
+export type RecipeReference = {
+  _ref: string;
+  _type: "reference";
+  _weak?: boolean;
+  [internalGroqTypeReferenceTo]?: "recipe";
+};
+
+export type Product = {
+  _id: string;
+  _type: "product";
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  internalName: string;
+  id: string;
+  slug: Slug;
+  category: ProductCategoryReference;
+  tier: "classic" | "specialty";
+  active?: boolean;
+  displayOrder?: number;
+  displayName?: string;
+  eyebrow?: string;
+  badge?: string;
+  shortDescription?: string;
+  description?: string;
+  servingDescription?: string;
+  storageSummary?: string;
+  reheatingSummary?: string;
+  image?: ImageWithAlt;
+  gallery?: Array<
+    {
+      _key: string;
+    } & ImageWithAlt
+  >;
+  ingredients?: Array<string>;
+  allergens?: Array<string>;
+  dietaryLabels?: Array<string>;
+  variants?: Array<
+    {
+      _key: string;
+    } & ProductVariant
+  >;
+  relatedRecipes?: Array<
+    {
+      _key: string;
+    } & RecipeReference
+  >;
+  relatedProducts?: Array<
+    {
+      _key: string;
+    } & ProductReference
+  >;
+  keepUnavailableIndexed?: boolean;
+  seo?: Seo;
+};
+
+export type Slug = {
+  _type: "slug";
+  current: string;
+  source?: string;
 };
 
 export type ProductCategory = {
@@ -946,10 +950,10 @@ export type AllSanitySchemaTypes =
   | SanityImageAssetReference
   | ImageWithAlt
   | ProductCategoryReference
+  | CommerceCopy
   | RecipeReference
   | Product
   | Slug
-  | CommerceCopy
   | ProductCategory
   | TermsPage
   | PrivacyPage
@@ -1218,6 +1222,10 @@ export type GLOBAL_QUERY_RESULT = {
       note?: string;
       cta?: string;
       seoTitle?: string;
+    };
+    cartUpsell?: {
+      product?: ProductReference;
+      blurb?: string;
     };
     seo?: Seo;
   } | null;
