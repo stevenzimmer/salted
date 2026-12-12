@@ -2,10 +2,10 @@ import { isRecord } from "./navigation";
 
 // Initial editorial wording only; runtime emails always read published Sanity copy.
 export const initialPickupReminderCopy = {
-  reminderSubject: "Your Friday focaccia is calling",
+  reminderSubject: "Your focaccia is calling",
   reminderHeading: "You have a hot date. With focaccia.",
   reminderBody:
-    "It’s pickup Friday! Swing by during the pickup window, grab your order, and let your weekend get a little salty.",
+    "It’s pickup day! Swing by during your pickup window, grab your order, and let your day get a little salty.",
 };
 
 export function migratePickupReminderCopy(document: Record<string, unknown>) {

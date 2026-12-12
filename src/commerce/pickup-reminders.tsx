@@ -4,10 +4,12 @@ import { render } from "react-email";
 import { z } from "zod";
 import { withDatabase, type Database } from "../db/client";
 import { orderItems, orders, pickupDates, pickupReminders } from "../db/schema";
-import { PickupReminderEmail } from "../emails/pickup-reminder";
+import {
+  PickupReminderEmail,
+  pickupReminderSubject,
+} from "../emails/pickup-reminder";
 import { pacificToday } from "../data/pickup-dates";
 import { pickupConfig } from "../data/pickup-config";
-import { hasText } from "../sanity/lib/content";
 import { fetchOrderEmailCopy } from "./catalog";
 import { siteOrigin, stripeMode } from "./config";
 import { confirmationEmailUrl } from "./confirmation-token";
@@ -202,9 +204,6 @@ export async function deliverPickupReminders(
             const from = z
               .email()
               .parse(process.env.EMAIL_FROM ?? "feedme@saltedfocaccia.com");
-            const prefix = hasText(copy.reminderSubject)
-              ? copy.reminderSubject.trim()
-              : "";
             const template = (
               <PickupReminderEmail
                 order={{
@@ -234,7 +233,11 @@ export async function deliverPickupReminders(
               from,
               to: customerEmail,
               replyTo: from,
-              subject: `${prefix ? `${prefix} · ` : ""}${order.orderNumber}`,
+              subject: pickupReminderSubject(
+                copy.reminderSubject,
+                order.orderNumber,
+                pickup.date,
+              ),
               html: await render(template),
               text: await render(template, { plainText: true }),
             });

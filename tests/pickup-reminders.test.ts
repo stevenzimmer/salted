@@ -10,6 +10,7 @@ import {
 import { handlePickupReminderCron } from "../src/commerce/pickup-reminder-cron";
 import {
   PickupReminderEmail,
+  pickupReminderSubject,
   type PickupReminderEmailProps,
 } from "../src/emails/pickup-reminder";
 import { initialOrderEmailCopy } from "../scripts/migrations/order-email";
@@ -102,6 +103,34 @@ const props: PickupReminderEmailProps = {
     ],
   },
 };
+test("reminder subject and pickup details use the weekday saved on the order", async () => {
+  const { reminderSubject } = initialPickupReminderCopy;
+  const order = {
+    ...props.order,
+    pickup: { ...props.order.pickup, date: "2026-12-15" },
+  };
+  assert.equal(
+    pickupReminderSubject(reminderSubject, order.number, order.pickup.date),
+    "Your focaccia is calling · Tuesday · SF-EXAMPLE",
+  );
+  assert.equal(
+    pickupReminderSubject(reminderSubject, order.number, "2026-12-18"),
+    "Your focaccia is calling · Friday · SF-EXAMPLE",
+  );
+  assert.equal(
+    pickupReminderSubject(" ", order.number, order.pickup.date),
+    order.number,
+  );
+
+  const template = createElement(PickupReminderEmail, { ...props, order });
+  for (const output of [
+    await render(template),
+    await render(template, { plainText: true }),
+  ]) {
+    assert.match(output, /Tuesday, December 15, 2026/);
+    assert.doesNotMatch(output, /Friday|weekend/);
+  }
+});
 test("reminder uses the confirmation branding, playful CMS copy, pickup details and saved order summary", async () => {
   const template = createElement(PickupReminderEmail, props);
   const html = await render(template);
