@@ -11,7 +11,7 @@ const child = spawn(
     "--forward-to",
     `localhost:${process.argv[2] ?? "3000"}/api/stripe/webhook`,
     "--events",
-    "checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,charge.refunded",
+    "checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,charge.refunded,refund.created,refund.updated",
   ],
   {
     env: { ...process.env, STRIPE_API_KEY: key },

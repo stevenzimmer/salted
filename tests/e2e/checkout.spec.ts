@@ -16,7 +16,12 @@ async function selectPickup(page: Page) {
       exact: true,
     }),
   });
-  await card.getByRole("radio", { name: '8" × 8"', exact: true }).check();
+  const size = card.getByRole("radio", { name: '8" × 8"', exact: true });
+  await card
+    .locator("label.variant-option")
+    .filter({ has: page.getByRole("radio", { name: '8" × 8"', exact: true }) })
+    .click();
+  await expect(size).toBeChecked();
   await card.getByRole("button", { name: /Add to bag/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -39,6 +44,10 @@ test("default Stripe checkout submits the bag from the pickup step", async ({
   page,
 }) => {
   // Intercept creation so this UI regression creates no orders or Sessions.
+  await page.route(
+    /https:\/\/[^/]*(googletagmanager|google-analytics)\.com\//,
+    (route) => route.abort(),
+  );
   await page.route("**/api/commerce/checkout", (route) =>
     route.fulfill({
       status: 503,
@@ -47,6 +56,8 @@ test("default Stripe checkout submits the bag from the pickup step", async ({
     }),
   );
   const dialog = await selectPickup(page);
+  await expect(page.locator("html")).not.toHaveAttribute("data-ga4", "enabled");
+  await expect(page.locator('script[src*="googletagmanager"]')).toHaveCount(0);
   const pay = dialog.getByRole("button", {
     name: /^Continue to (?:Payment|Stripe)$/i,
   });
@@ -63,6 +74,7 @@ test("default Stripe checkout submits the bag from the pickup step", async ({
   ]);
   expect(input.pickupDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(input.marketingOptIn).toBe(false);
+  expect(input.analytics).toBeUndefined();
   await expect(dialog.getByRole("alert")).toHaveText(
     "Checkout verification response.",
   );

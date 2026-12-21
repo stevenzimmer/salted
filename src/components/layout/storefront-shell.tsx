@@ -1,5 +1,6 @@
-import { draftMode } from "next/headers";
-import { GoogleAnalytics } from "@next/third-parties/google";
+import { draftMode, headers } from "next/headers";
+import { StorefrontAnalytics } from "./storefront-analytics";
+import { productionAnalytics } from "@/lib/analytics-policy";
 import { DraftVisualEditing } from "@/components/cms/draft-visual-editing";
 import { editorialFont, displayFont } from "@/lib/fonts";
 import { storefrontNextPickup, storefrontSchedule } from "@/commerce/schedule";
@@ -31,14 +32,23 @@ export async function StorefrontShell({
     storefrontSchedule(),
     storefrontNextPickup(),
   ]);
+  const requestHeaders = await headers();
+  const track =
+    analytics &&
+    !draft &&
+    productionAnalytics() &&
+    requestHeaders.get("host") === "saltedfocaccia.com" &&
+    requestHeaders.get("dnt") !== "1" &&
+    requestHeaders.get("sec-gpc") !== "1";
   return (
     <html
+      data-ga4={track ? "enabled" : undefined}
       lang="en"
       data-scroll-behavior="smooth"
       className={`${editorialFont.variable} ${displayFont.variable}`}
     >
       <body>
-        {analytics ? <GoogleAnalytics gaId="G-FF1JFYJLTV" /> : null}
+        {track ? <StorefrontAnalytics /> : null}
         <a className="skip-link" href="#main">
           Skip to content
         </a>

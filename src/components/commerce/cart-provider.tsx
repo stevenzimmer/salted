@@ -17,7 +17,11 @@ import {
   rememberCartPrice,
 } from "@/lib/cart-store";
 import { MAX_CART_QUANTITY } from "@/lib/cart";
-import { trackAddToCart, trackCheckoutEvent } from "@/lib/analytics";
+import {
+  trackAddToCart,
+  trackCartEvent,
+  trackCheckoutEvent,
+} from "@/lib/analytics";
 import type { CommerceCopy, SiteSettings } from "../../../sanity.types";
 import { normalizeCart } from "@/lib/cart";
 import type { CartItem, MockSchedule, Product } from "@/types/content";
@@ -173,24 +177,38 @@ export function CartProvider({
       )
     )
       return;
+    const current = getCartSnapshot().find(
+      (item) => item.productId === productId && item.variantId === variantId,
+    )?.quantity;
+    const next = Math.min(MAX_CART_QUANTITY, Math.max(1, quantity));
     updateCart((cart) =>
       cart.map((item) =>
         item.productId === productId && item.variantId === variantId
           ? {
               ...item,
-              quantity: Math.min(MAX_CART_QUANTITY, Math.max(1, quantity)),
+              quantity: next,
             }
           : item,
       ),
     );
+    if (current !== undefined && current !== next)
+      trackCartEvent(
+        next > current ? "add_to_cart" : "remove_from_cart",
+        [{ productId, variantId, quantity: Math.abs(next - current) }],
+        products,
+      );
   }
 
   function removeItem(productId: string, variantId: string) {
+    const removed = getCartSnapshot().find(
+      (item) => item.productId === productId && item.variantId === variantId,
+    );
     updateCart((cart) =>
       cart.filter(
         (item) => item.productId !== productId || item.variantId !== variantId,
       ),
     );
+    if (removed) trackCartEvent("remove_from_cart", [removed], products);
   }
 
   return (

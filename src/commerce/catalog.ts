@@ -63,7 +63,10 @@ export const fetchMarketingConsentLabel = () =>
     {},
     { cache: "no-store" },
   );
-export type Catalog = COMMERCE_CATALOG_QUERY_RESULT;
+export type Catalog = (Omit<
+  COMMERCE_CATALOG_QUERY_RESULT[number],
+  "categoryId"
+> & { categoryId?: string | null })[];
 export async function fetchPickupCalendar() {
   const calendar = await client().fetch<PICKUP_CALENDAR_QUERY_RESULT>(
     PICKUP_CALENDAR_QUERY,
@@ -102,7 +105,7 @@ export function activeOfferings(
 }
 export function priceCart(
   input: CheckoutInput,
-  products: COMMERCE_CATALOG_QUERY_RESULT,
+  products: Catalog,
 ): PriceLine[] {
   const lines = input.items.map((item) => {
     const matches = products.filter((p) => p.id === item.productId);
@@ -130,6 +133,7 @@ export function priceCart(
     return {
       ...item,
       productName: product.displayName,
+      categoryId: product.categoryId ?? undefined,
       variantName: variant.label,
       unitPrice: variant.price,
       lineTotal: variant.price * item.quantity,

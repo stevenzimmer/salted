@@ -8,8 +8,10 @@ import { MarketingConsentCheckbox } from "./marketing-consent-checkbox";
 import { Text } from "@/components/cms/text";
 import { money } from "@/lib/format";
 import { z } from "zod";
+import { captureAnalyticsIdentity, trackCartEvent } from "@/lib/analytics";
 const responseInput = z.object({
   checkoutUrl: z.url().optional(),
+  analyticsEligible: z.boolean().optional(),
   code: z.string().optional(),
   error: z.string().optional(),
   prices: z
@@ -84,7 +86,10 @@ export function CheckoutPayment({ pickupDate }: { pickupDate: string }) {
       rememberCartPrice(line.productId, line.variantId, line.unitPrice);
     setReviewed(priceFingerprint);
   }
+  const submitting = useRef(false);
   async function pay() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(undefined);
     if (!request.current || request.current.fingerprint !== fingerprint) {
@@ -110,11 +115,13 @@ export function CheckoutPayment({ pickupDate }: { pickupDate: string }) {
       } catch {}
     }
     try {
+      const analytics = await captureAnalyticsIdentity();
       const response = await fetch("/api/commerce/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items,
+          ...(analytics ? { analytics } : {}),
           pickupDate,
           requestKey: request.current.key,
           marketingOptIn,
@@ -139,6 +146,8 @@ export function CheckoutPayment({ pickupDate }: { pickupDate: string }) {
           url.hostname !== "checkout.stripe.com"
         )
           throw new Error("Invalid checkout destination");
+        if (value.analyticsEligible && url.hostname === "checkout.stripe.com")
+          trackCartEvent("stripe_checkout_redirect", items, products);
         window.location.assign(url.href);
         return;
       } else {
@@ -157,6 +166,7 @@ export function CheckoutPayment({ pickupDate }: { pickupDate: string }) {
         "Checkout could not be reached. Your bag is saved; please retry.",
       );
     }
+    submitting.current = false;
     setBusy(false);
   }
   return (

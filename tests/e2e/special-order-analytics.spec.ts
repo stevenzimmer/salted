@@ -15,7 +15,7 @@ async function formEvents(page: Page) {
   });
 }
 
-test("special-order analytics tracks edits and confirmed success once, including failed retries and restart", async ({
+test("local special-order edits, retries and success do not collect analytics", async ({
   page,
 }) => {
   // Never send test events to GA or create real special-order requests.
@@ -39,21 +39,11 @@ test("special-order analytics tracks edits and confirmed success once, including
   expect(await formEvents(page)).toEqual([]);
   await form.locator('[name="name"]').fill("Analytics Test");
   await form.locator('[name="email"]').fill("analytics@example.com");
-  const start = [
-    "event",
-    "special_order_form_start",
-    { form_id: "special_order" },
-  ];
-  const finish = [
-    "event",
-    "special_order_form_submit",
-    { form_id: "special_order" },
-  ];
-  expect(await formEvents(page)).toEqual([start]);
+  expect(await formEvents(page)).toEqual([]);
   const submit = form.locator('button[type="submit"]');
   await submit.click();
   expect(submissions).toBe(0);
-  expect(await formEvents(page)).toEqual([start]);
+  expect(await formEvents(page)).toEqual([]);
   await form.locator('[name="phone"]').fill("4155550123");
   await form.locator('[name="date"]').fill(minimumSpecialOrderDate());
   await form
@@ -62,14 +52,14 @@ test("special-order analytics tracks edits and confirmed success once, including
   await submit.click();
   await expect(form.locator('[role="alert"]')).toBeVisible();
   expect(submissions).toBe(1);
-  expect(await formEvents(page)).toEqual([start]);
+  expect(await formEvents(page)).toEqual([]);
   fail = false;
   await submit.click();
   await expect(page.locator(".special-success")).toBeVisible();
   expect(submissions).toBe(2);
-  expect(await formEvents(page)).toEqual([start, finish]);
+  expect(await formEvents(page)).toEqual([]);
   await page.locator(".special-success button").click();
-  expect(await formEvents(page)).toEqual([start, finish]);
+  expect(await formEvents(page)).toEqual([]);
   await form.locator('[name="name"]').fill("Another Request");
-  expect(await formEvents(page)).toEqual([start, finish, start]);
+  expect(await formEvents(page)).toEqual([]);
 });

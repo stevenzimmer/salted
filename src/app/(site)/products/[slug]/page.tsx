@@ -1,6 +1,9 @@
+import { productAnalyticsItem } from "@/lib/analytics";
 import {
-  hasProductCardContent
-} from "@/sanity/lib/card-content";
+  ProductListAnalytics,
+  ProductViewAnalytics,
+} from "@/components/commerce/product-analytics";
+import { hasProductCardContent } from "@/sanity/lib/card-content";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -181,6 +184,9 @@ export default async function ProductPage({ params, searchParams }: Props) {
   return (
     <div className="shell">
       <ProductStructuredData slug={slug} />
+      <ProductViewAnalytics
+        item={productAnalyticsItem(product, selectedSize)}
+      />
       {hasText(c?.back) ? (
         <Link href={backHref} className="back-link">
           <ArrowLeft size={15} aria-hidden="true" />
@@ -356,9 +362,21 @@ export default async function ProductPage({ params, searchParams }: Props) {
             eyebrow={c?.relatedEyebrow}
             heading={c?.relatedHeading}
           />
+          <ProductListAnalytics
+            listId="related_products"
+            items={relatedProducts.map((product) =>
+              productAnalyticsItem(product),
+            )}
+          />
           <div className="product-grid">
             {relatedProducts.map((other) => (
-              <ProductCard product={other} key={other.id} copy={c} variant="storefront" />
+              <ProductCard
+                product={other}
+                key={other.id}
+                copy={c}
+                variant="storefront"
+                listId="related_products"
+              />
             ))}
           </div>
         </section>

@@ -15,8 +15,18 @@ function render(filters?: NonNullable<CommerceCopy["product"]>["filters"]) {
     createElement(ProductStorefront, {
       copy: { filters },
       items: [
-        { id: "f", category: "focaccia", content: "Focaccia product" },
-        { id: "s", category: "sourdough", content: "Sourdough product" },
+        {
+          id: "f",
+          category: "focaccia",
+          analyticsItem: { item_id: "f", item_name: "Focaccia", quantity: 1 },
+          content: "Focaccia product",
+        },
+        {
+          id: "s",
+          category: "sourdough",
+          analyticsItem: { item_id: "s", item_name: "Sourdough", quantity: 1 },
+          content: "Sourdough product",
+        },
       ],
     }),
   );
@@ -117,10 +127,20 @@ test("filters match arbitrary category document identities, including a category
         ],
       },
       items: [
-        { id: "new-product", category: "all", content: "New category product" },
+        {
+          id: "new-product",
+          category: "all",
+          analyticsItem: {
+            item_id: "new-product",
+            item_name: "New",
+            quantity: 1,
+          },
+          content: "New category product",
+        },
         {
           id: "other",
           category: "other-category",
+          analyticsItem: { item_id: "other", item_name: "Other", quantity: 1 },
           content: "Other category product",
         },
       ],

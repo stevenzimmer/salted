@@ -15,7 +15,13 @@ import {
   marketingSubscriptions,
   checkoutRateLimits,
   orderEmails,
+  analyticsEvents,
 } from "../src/db/schema";
+import {
+  stagePurchase,
+  stageRefunds,
+  deliverAnalyticsEvent,
+} from "../src/commerce/analytics-delivery";
 import { createOrRecoverSession } from "../src/commerce/checkout";
 import {
   applySession,
@@ -1545,6 +1551,313 @@ test("unverified receipts and unpaid or refunded orders never send confirmations
       ),
     );
     await deliverOrderEmails(a.orderId, dependencies);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("GA4 delivery stages only verified live orders, retries purchases once, and deduplicates individual refunds", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.create(f.input, randomUUID(), [], "live");
+    await dbTest((db) =>
+      db
+        .update(checkoutAttempts)
+        .set({
+          analyticsIdentity: {
+            clientId: "123456.1700000000",
+            sessionId: 1700000001,
+          },
+        })
+        .where(eq(checkoutAttempts.id, a.id)),
+    );
+    assert.equal(await dbTest((db) => stagePurchase(db, a.orderId)), false);
+    const paid = session(a, true, "live");
+    const event = f.event("checkout.session.completed");
+    assert.equal(await dbTest((db) => applySession(db, paid, event)), "paid");
+    assert.equal(
+      await dbTest((db) => applySession(db, paid, event)),
+      "duplicate",
+    );
+    assert.equal(await dbTest((db) => applySession(db, paid)), "already_paid");
+    await Promise.all([
+      dbTest((db) => stagePurchase(db, a.orderId)),
+      dbTest((db) => stagePurchase(db, a.orderId)),
+    ]);
+    const key = `purchase:${a.orderId}`;
+    let requests = 0;
+    const sent: unknown[] = [];
+    const mock: typeof fetch = async (_url, options) => {
+      requests++;
+      sent.push(JSON.parse(String(options?.body)));
+      return new Response(null, { status: 204 });
+    };
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(
+          db,
+          key,
+          "mock-secret",
+          async () => new Response(null, { status: 503 }),
+        ),
+      ),
+      "pending",
+    );
+    await Promise.all([
+      dbTest((db) => deliverAnalyticsEvent(db, key, "mock-secret", mock)),
+      dbTest((db) => deliverAnalyticsEvent(db, key, "mock-secret", mock)),
+    ]);
+    assert.equal(requests, 1);
+    assert.equal(
+      await dbTest((db) => deliverAnalyticsEvent(db, key, "mock-secret", mock)),
+      undefined,
+    );
+    assert.equal(JSON.stringify(sent).includes("qa@example.invalid"), false);
+    assert.equal(JSON.stringify(sent).includes("Synthetic QA"), false);
+    assert.equal(JSON.stringify(sent).includes(a.id), false);
+    const refund = {
+      id: "re_QA" + randomUUID().replaceAll("-", ""),
+      status: "succeeded",
+      amount: 300,
+      currency: "usd",
+      payment_intent: paid.payment_intent,
+      created: Math.floor(Date.now() / 1000),
+    };
+    const second = { ...refund, id: refund.id + "2", amount: 900 };
+    const pending = { ...refund, id: refund.id + "3", status: "pending" };
+    await dbTest((db) => stageRefunds(db, a.orderId, [refund, pending]));
+    await dbTest((db) =>
+      stageRefunds(db, a.orderId, [second, refund, pending]),
+    );
+    await dbTest((db) => stageRefunds(db, a.orderId, [second, refund]));
+    const events = await dbTest((db) =>
+      db
+        .select()
+        .from(analyticsEvents)
+        .where(eq(analyticsEvents.orderId, a.orderId)),
+    );
+    assert.equal(events.length, 3);
+    assert.equal(
+      events
+        .filter((e) => e.name === "refund")
+        .reduce((sum, e) => sum + e.valueCents, 0),
+      1200,
+    );
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(db, `refund:${refund.id}`, "mock-secret", mock),
+      ),
+      "sent",
+    );
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(db, `refund:${refund.id}`, "mock-secret", mock),
+      ),
+      undefined,
+    );
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(
+          db,
+          `refund:${second.id}`,
+          "mock-secret",
+          async () => {
+            throw new Error("ambiguous");
+          },
+        ),
+      ),
+      "review",
+    );
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(db, `refund:${second.id}`, "mock-secret", mock),
+      ),
+      undefined,
+    );
+    assert.equal(requests, 2);
+    assert.equal((await f.savedOrder(a)).paymentStatus, "paid");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("manual reconciliation can stage a verified zero-dollar order, never missing identities, expired or test orders", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.create(f.input, randomUUID(), [], "live", true);
+    const free = {
+      ...session(a, true, "live"),
+      amount_total: 0,
+      payment_status: "no_payment_required" as const,
+      payment_intent: null,
+      total_details: {
+        amount_discount: 1200,
+        amount_shipping: 0,
+        amount_tax: 0,
+      },
+    };
+    assert.equal(await dbTest((db) => applySession(db, free)), "paid");
+    assert.equal(await dbTest((db) => stagePurchase(db, a.orderId)), false);
+    await dbTest((db) =>
+      db
+        .update(checkoutAttempts)
+        .set({ analyticsIdentity: { clientId: "123.456" } })
+        .where(eq(checkoutAttempts.id, a.id)),
+    );
+    assert.equal(await dbTest((db) => stagePurchase(db, a.orderId)), true);
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(
+          db,
+          `purchase:${a.orderId}`,
+          "mock-secret",
+          async (_url, options) => {
+            const payload = JSON.parse(String(options?.body));
+            assert.equal(payload.events[0].params.value, 0);
+            assert.equal(payload.events[0].params.items[0].price, 0);
+            return new Response(null, { status: 204 });
+          },
+        ),
+      ),
+      "sent",
+    );
+    const expired = await f.create(
+      { ...f.input, requestKey: randomUUID() },
+      randomUUID(),
+      [],
+      "live",
+    );
+    await dbTest((db) =>
+      db
+        .update(checkoutAttempts)
+        .set({ analyticsIdentity: { clientId: "123.456" } })
+        .where(eq(checkoutAttempts.id, expired.id)),
+    );
+    await dbTest((db) => applySession(db, session(expired, false, "live")));
+    assert.equal(
+      await dbTest((db) => stagePurchase(db, expired.orderId)),
+      false,
+    );
+    const sandbox = await f.create({ ...f.input, requestKey: randomUUID() });
+    await dbTest((db) =>
+      db
+        .update(checkoutAttempts)
+        .set({ analyticsIdentity: { clientId: "123.456" } })
+        .where(eq(checkoutAttempts.id, sandbox.id)),
+    );
+    await dbTest((db) => applySession(db, session(sandbox)));
+    assert.equal(
+      await dbTest((db) => stagePurchase(db, sandbox.orderId)),
+      false,
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("discounted verified Stripe purchase and single full refund use actual line allocations and capture time", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.create(f.input, randomUUID(), [], "live", true);
+    await dbTest((db) =>
+      db
+        .update(checkoutAttempts)
+        .set({ analyticsIdentity: { clientId: "123.456", sessionId: 123 } })
+        .where(eq(checkoutAttempts.id, a.id)),
+    );
+    const paid = {
+      ...session(a, true, "live"),
+      amount_total: 899,
+      total_details: {
+        amount_discount: 301,
+        amount_shipping: 0,
+        amount_tax: 0,
+      },
+      discounts: [{ coupon: null, promotion_code: "promo_QA123" }],
+    };
+    assert.equal(await dbTest((db) => applySession(db, paid)), "paid");
+    const captured = Math.floor(Date.now() / 1000) - 30;
+    const stripe = {
+      paymentIntents: {
+        retrieve: async () => ({
+          id: paid.payment_intent,
+          livemode: true,
+          currency: "usd",
+          status: "succeeded",
+          amount_received: 899,
+          latest_charge: {
+            livemode: true,
+            currency: "usd",
+            paid: true,
+            captured: true,
+            amount_captured: 899,
+            created: captured,
+          },
+        }),
+      },
+      checkout: {
+        sessions: {
+          listLineItems: async function* () {
+            yield {
+              metadata: { product_id: "qa-bread", variant_id: "loaf" },
+              currency: "usd",
+              quantity: 1,
+              amount_subtotal: 1200,
+              amount_discount: 301,
+              amount_total: 899,
+              amount_tax: 0,
+            };
+          },
+        },
+      },
+    } as unknown as Stripe;
+    assert.equal(
+      await dbTest((db) => stagePurchase(db, a.orderId, stripe)),
+      true,
+    );
+    const mock: typeof fetch = async (_url, options) => {
+      const payload = JSON.parse(String(options?.body));
+      assert.equal(payload.events[0].params.value, 8.99);
+      assert.equal(payload.events[0].params.coupon, "promo_QA123");
+      assert.equal(payload.events[0].params.items[0].price, 8.99);
+      assert.equal(payload.events[0].params.items[0].discount, 3.01);
+      if (payload.events[0].name === "purchase")
+        assert.equal(payload.timestamp_micros, captured * 1000000);
+      return new Response(null, { status: 204 });
+    };
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(
+          db,
+          `purchase:${a.orderId}`,
+          "mock-secret",
+          mock,
+          stripe,
+        ),
+      ),
+      "sent",
+    );
+    const refund = {
+      id: `re_${randomUUID().replaceAll("-", "")}`,
+      status: "succeeded",
+      amount: 899,
+      currency: "usd",
+      payment_intent: paid.payment_intent,
+      created: Math.floor(Date.now() / 1000),
+    };
+    await dbTest((db) => stageRefunds(db, a.orderId, [refund]));
+    assert.equal(
+      await dbTest((db) =>
+        deliverAnalyticsEvent(
+          db,
+          `refund:${refund.id}`,
+          "mock-secret",
+          mock,
+          stripe,
+        ),
+      ),
+      "sent",
+    );
   } finally {
     await f.cleanup();
   }

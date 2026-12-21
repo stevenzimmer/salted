@@ -11,6 +11,7 @@ import {
   marketingSubscriptions,
 } from "../src/db/schema";
 import { listPickupDates } from "../src/commerce/pickups";
+import { reconcileAnalytics } from "../src/commerce/analytics-delivery";
 import { reconcileCheckouts } from "../src/commerce/checkout";
 import { CommerceError } from "../src/commerce/validation";
 import { pruneRateLimitBuckets } from "../src/commerce/maintenance";
@@ -62,8 +63,16 @@ async function main() {
     } else if (command === "reconcile") {
       const result = await reconcileCheckouts();
       const emails = await retryOrderEmails();
-      console.log(JSON.stringify({ ...result, emails }));
-      if (result.failed || emails.failed || emails.needsReview)
+      const analytics = await reconcileAnalytics();
+      console.log(JSON.stringify({ ...result, emails, analytics }));
+      if (
+        result.failed ||
+        analytics.failed ||
+        analytics.pending ||
+        analytics.review ||
+        emails.failed ||
+        emails.needsReview
+      )
         process.exitCode = 1;
     } else if (command === "check") {
       await withDatabase(async (db) => {

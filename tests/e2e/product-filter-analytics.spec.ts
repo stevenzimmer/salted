@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("filter changes track once with displayed result count, including keyboard activation", async ({
+test("local filter changes suppress analytics while preserving keyboard activation", async ({
   page,
 }) => {
   await page.goto("/");
@@ -31,25 +31,13 @@ test("filter changes track once with displayed result count, including keyboard 
   await filters.nth(1).focus();
   await page.keyboard.press("Enter");
   await expect(filters.nth(1)).toHaveAttribute("aria-pressed", "true");
-  let events = await filterEvents(page);
-  expect(events).toHaveLength(1);
-  expect(events[0][2]).toEqual({
-    filter_id: expect.any(String),
-    filter_label: (await filters.nth(1).textContent())?.trim(),
-    category_id: expect.any(String),
-    show_all: expect.any(Boolean),
-    result_count: await page.locator(".product-grid > div").count(),
-  });
+  expect(await filterEvents(page)).toEqual([]);
   await filters.nth(1).click();
-  expect(await filterEvents(page)).toEqual(events);
+  expect(await filterEvents(page)).toEqual([]);
   await filters.first().click();
   await expect(filters.first()).toHaveAttribute("aria-pressed", "true");
-  events = await filterEvents(page);
-  expect(events).toHaveLength(2);
-  expect(events[1][2]).toMatchObject({
-    filter_label: (await filters.first().textContent())?.trim(),
-    result_count: await page.locator(".product-grid > div").count(),
-  });
+  expect(await filterEvents(page)).toEqual([]);
+  await expect(page.locator('script[src*="googletagmanager"]')).toHaveCount(0);
 });
 
 test("filter deep links survive reloads and both ways back from a product", async ({

@@ -31,7 +31,11 @@ import { resolveCart, cartSubtotal } from "@/lib/cart";
 import { pickupDateForCart, validPickupDates } from "@/lib/availability";
 import { money, pickupLabel } from "@/lib/format";
 import { pickupConfig } from "@/data/pickup-config";
-import { trackCheckoutEvent, type CheckoutStep } from "@/lib/analytics";
+import {
+  trackCartEvent,
+  trackCheckoutEvent,
+  type CheckoutStep,
+} from "@/lib/analytics";
 
 function focusHeading(element: HTMLHeadingElement | null) {
   element?.focus();
@@ -59,6 +63,8 @@ export function CartDrawer() {
   const selected = dates.find((date) => date.date === selectedDate);
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const visibleStep = items.length === 0 ? "bag" : step;
+  const viewedBag = useRef(false);
+  const beganCheckout = useRef(false);
   const lastViewedStep = useRef<CheckoutStep | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const wasUnavailable = useRef(false);
@@ -70,10 +76,16 @@ export function CartDrawer() {
   useEffect(() => {
     if (!open) {
       lastViewedStep.current = null;
+      viewedBag.current = false;
+      beganCheckout.current = false;
       wasUnavailable.current = false;
       return;
     }
 
+    if (!viewedBag.current && visibleStep === "bag" && lines.length > 0) {
+      viewedBag.current = true;
+      trackCartEvent("view_cart", items, products);
+    }
     if (lastViewedStep.current !== visibleStep) {
       trackCheckoutEvent("checkout_step_view", {
         step_name: visibleStep,
@@ -92,7 +104,7 @@ export function CartDrawer() {
       });
     }
     wasUnavailable.current = unavailable;
-  }, [open, visibleStep, itemCount, dates.length]);
+  }, [open, visibleStep, itemCount, dates.length, items, products, lines.length]);
 
   function handleOpenChange(next: boolean) {
     if (!next && open) {
@@ -405,7 +417,13 @@ export function CartDrawer() {
                 <button
                   type="button"
                   className="button-primary w-full"
-                  onClick={() => setStep("pickup")}
+                  onClick={() => {
+                    if (!beganCheckout.current) {
+                      beganCheckout.current = true;
+                      trackCartEvent("begin_checkout", items, products);
+                    }
+                    setStep("pickup");
+                  }}
                 >
                   {c.checkout} — {money(subtotal)}
                   <ArrowRight size={17} aria-hidden="true" />

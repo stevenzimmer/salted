@@ -1,122 +1,149 @@
-# Website analytics
+# GA4 ecommerce analytics
 
-The existing GA4 integration sends the standard `add_to_cart` event and the
-custom events below to `G-FF1JFYJLTV`.
-Checkout events include `preview_mode: true` and
-`flow_version: checkout_preview_v1` for compatibility with existing reporting.
-Product-filter and special-order events do not include those flags. Analytics
-creates no orders or payments and sends no `purchase` event. Visiting
-`/order/success` does not send a confirmation-view event or prove payment.
+Property **561419685**, web measurement ID **G-FF1JFYJLTV**, production origin `https://saltedfocaccia.com`.
 
-## Event definitions
+## Measurement gap and implementation
 
-### Standard ecommerce event
+The former Google tag collected traffic, `add_to_cart`, product filters and custom checkout interactions. It did not collect standard checkout funnel events, purchases, refunds or ecommerce revenue. Checkout events carried legacy preview flags even during live checkout. The new implementation removes those flags, preserves custom event names, and records verified Stripe purchases and refunds on the server. The confirmation page remains free of analytics scripts and cannot create a purchase.
 
-`add_to_cart` fires once after a successful **Add to bag** action on the storefront
-or a product detail page. It sends `currency: USD`, `value`, and an `items` array
-containing `item_id`, `item_name`, `item_variant`, `item_category`, `price`, and
-`quantity`. Quantity and value describe only the units added in that action,
-not the accumulated bag. Prices come from the typed catalog in integer cents
-and convert to dollars only in the GA4 payload. Tax and shipping are excluded.
+### Event dictionary
 
-Blocked attempts emit only `add_to_cart_blocked`. Loading a saved bag, changing
-quantity within the bag, opening the drawer, or rerendering does not emit this
-event. Standard ecommerce parameters do not need custom dimension registration.
-See [Google's add_to_cart reference](https://developers.google.com/analytics/devguides/collection/ga4/reference/events#add_to_cart).
+| Event                      | Trigger                                                                                                               | Parameters                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view_item_list`           | A displayed menu or related-product list first renders, or a filter changes the displayed products                    | `item_list_id` (`menu`, `related_products`, `recipe_products`), `items`                                                                      |
+| `select_item`              | Customer activates a listed product's image, title or details link                                                    | `item_list_id`, `items` (one product)                                                                                                        |
+| `view_item`                | Product detail page is viewed                                                                                         | `currency`, `value` if priced, `items` (one product)                                                                                         |
+| `add_to_cart`              | Successful Add to bag or quantity increase                                                                            | `currency`, `value`, `items` (added units only)                                                                                              |
+| `remove_from_cart`         | Successful removal or quantity decrease for catalog-resolvable units                                                  | `currency`, `value`, `items` (removed units only)                                                                                            |
+| `view_cart`                | Nonempty, catalog-resolvable bag first opens per drawer visit                                                         | `currency`, `value`, `items`                                                                                                                 |
+| `begin_checkout`           | Customer proceeds from bag to pickup selection, once per drawer visit                                                 | `currency`, `value`, `items`                                                                                                                 |
+| `stripe_checkout_redirect` | Server returns a live hosted Checkout URL and browser initiates navigation                                            | `currency`, `value`, `items`                                                                                                                 |
+| `add_payment_info`         | Hosted Stripe Checkout does not expose reliable payment-submission events to the storefront                           | Deliberately uncollected; use `stripe_checkout_redirect` for the observable handoff                                                          |
+| `purchase`                 | Verified complete paid or `no_payment_required` zero-dollar live Stripe Session, persisted to a local confirmed order | `transaction_id`, `currency`, `value`, `tax`, `shipping`, `coupon` when a promotion is known, `items`, `session_id` when available           |
+| `refund`                   | Verified individual succeeded live Stripe refund against a tracked paid order, after purchase delivery                | Original `transaction_id`, `currency`, `value`, `tax`, `shipping`, `coupon` when known, `refund_reference`, `items` for a single full refund |
 
-### Custom events
+Standard ecommerce item fields are `item_id` (product ID), `item_name` (published catalog name), `item_variant` (size ID), `item_category` (category document ID), `price` (USD per unit), `quantity`, and `discount` (per-unit USD discount when applicable). Discovery impressions use the selected size when present or lowest-priced active size as a representative item. An unavailable displayed product may have no size or price. An empty bag or deleted/unresolvable catalog line has no valid priced item to report. Quantity actions count the actual changed units. Browser funnel values use catalog prices before a Stripe promotion is applied.
 
-| Event                      | Trigger                                                                                                  | Parameters                                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `add_to_cart_blocked`      | A positive, whole-number add request exceeds the cart quantity limit, including items already in the bag | `item_id`, `item_variant`, `requested_quantity`, `cart_quantity`, `available_quantity`, `reason_code: quantity_limit` |
-| `pickup_dates_unavailable` | The visible pickup step first shows no available dates for the complete cart                             | `step_name: pickup`, `item_count`, `available_date_count: 0`                                                          |
-| `pickup_date_selected`     | A customer selects a different, valid date for the whole order                                           | `pickup_date`, `item_count`, `available_date_count`                                                                   |
-| `checkout_step_view`       | The open drawer displays a different step, or is reopened                                                | `step_name: bag / pickup / payment_preview`, `item_count`, `available_date_count`                                     |
-| `checkout_back`            | A customer uses Back or Edit your bag inside checkout                                                    | `from_step`, `to_step`, `item_count`                                                                                  |
-| `checkout_closed`          | A customer closes the drawer using the close button, Escape, outside click, or Keep shopping             | `step_name`, `item_count`                                                                                             |
+Purchases use integer-cent Postgres order/item snapshots and a UUID transaction ID independent of customer identity, request keys and Stripe Session capabilities. For discounted paid orders, Checkout line metadata links verified Stripe line totals to saved product/variant identities. The server checks quantities, subtotal, tax, currency and total, then splits quantities across adjacent cent prices when necessary to reconcile the exact net item sum. `price` is the discounted unit price and `discount` is the reduction. Tax and shipping are zero under current verified pickup-order rules. A fully discounted order records a purchase with zero value and zero-priced items. `coupon` carries the Stripe-generated opaque promotion ID (`promo_…`), which can be joined to the promotion code in Stripe without transmitting a potentially customer-specific code. No arbitrary coupon text is sent.
 
-`item_count` is total units, not distinct cart lines. `cart_quantity` is the
-quantity already in the bag for the requested product and variant.
-`available_quantity` is the maximum permitted total for that line, not the
-remaining quantity. Pickup availability follows the complete cart, published blackout dates and
-Pacific cutoffs; the event does not guess a cause.
+Refunds report a positive refunded amount. Individual successful refund IDs are deduplicated in Postgres. A full refund issued in one operation carries the original discounted items. Arbitrary partial refunds (including multiple partial refunds totaling the purchase) carry monetary value without item quantities because Stripe does not identify the returned bakery items. Item-level partial refund attribution would require an explicit refund-item workflow. `refund_reference` is the SHA-256 digest of the durable refund event key, for investigation in GA or BigQuery. It is not a Google idempotency guarantee.
 
-Step views do not repeat for quantity changes, date selection, ordinary rerenders,
-or React Strict Mode effect replay. The unavailable event fires once per visible
-unavailable state and can fire again after recovery or a new visit to pickup.
-Navigation to product details or the confirmation preview does not emit
-`checkout_closed`. Closing the drawer is an interaction, not proof of abandonment.
+### Preserved custom events
 
-Only catalog identifiers, product names, validated schedule dates, controlled
-status values, and counts are included, plus catalog prices and value for the
-standard ecommerce event. No customer fields, raw error messages, or payment
-information are sent. The transport uses the
-existing Google queue, buffers events before its script loads, and isolates
-analytics failures from checkout. It adds no storage or dependencies.
-The storefront layout initializes GA before mounting the cart and page components. Order confirmation uses the shared storefront shell in a separate root layout without GA, so Checkout session query parameters stay outside automatic GA page views.
+| Event                       | Trigger                                                             | Parameters                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `add_to_cart_blocked`       | Positive integer add request exceeds per-line limit                 | `item_id`, `item_variant`, `requested_quantity`, `cart_quantity`, `available_quantity`, `reason_code: quantity_limit` |
+| `pickup_dates_unavailable`  | Pickup step first displays no available dates for the complete cart | `step_name: pickup`, `item_count`, `available_date_count: 0`                                                          |
+| `pickup_date_selected`      | Different valid pickup date selected                                | `pickup_date`, `item_count`, `available_date_count`                                                                   |
+| `checkout_step_view`        | Drawer opens or visible step changes                                | `step_name` (`bag`, `pickup`, `payment_preview`), `item_count`, `available_date_count`                                |
+| `checkout_back`             | Back or Edit bag interaction                                        | `from_step`, `to_step`, `item_count`                                                                                  |
+| `checkout_closed`           | Customer closes the drawer                                          | `step_name`, `item_count`                                                                                             |
+| `product_filter_select`     | Customer changes an explicit menu filter                            | `filter_id`, cleaned `filter_label`, `category_id`, `show_all`, `result_count`                                        |
+| `special_order_form_start`  | First meaningful form edit                                          | `form_id: special_order`                                                                                              |
+| `special_order_form_submit` | Successful special-order response                                   | `form_id: special_order`                                                                                              |
 
-## Storefront filters
+`item_count` counts units. Ref guards suppress repeated views on rerenders and Strict Mode; action handlers emit only after successful changes. A repeated visit is a new view. `checkout_closed` is an interaction and does not establish abandonment. `preview_mode` and `flow_version` are removed from new events. Historical definitions/data remain available in GA4. Standard ecommerce parameters need no custom definitions.
 
-`product_filter_select` fires when a customer selects a different visible filter
-on the homepage, including returning to the all-products filter. Initial rendering,
-rerenders and repeated clicks on the currently selected filter send no event.
-Keyboard activation uses the same handler as pointer clicks.
+## Attribution, privacy and scope
 
-Parameters: `filter_id` (CMS filter key), `filter_label` (cleaned CMS label),
-`category_id` (category document ID, or `all` when `show_all` is true),
-`show_all` (boolean), and `result_count` (products displayed by that filter).
-`show_all` distinguishes the all-products filter from a category whose ID is `all`.
-Labels may change; use IDs for comparisons across copy edits. Empty result sets
-send `result_count: 0`.
+The production layout loads the Google tag only when `NODE_ENV=production`, `VERCEL_ENV=production`, `NEXT_PUBLIC_SITE_URL=https://saltedfocaccia.com`, the request host is the apex, and Sanity Draft Mode is off. Separate confirmation, Studio, packaging, preferences and order-access roots have no tag. Localhost, previews and automated tests cannot emit collection traffic. Browser events honor DNT, Global Privacy Control, `ga-disable-G-FF1JFYJLTV` and explicit Google `analytics_storage` denial commands. No standalone consent manager was present in the existing repository. If one is introduced it must inhibit the tag and identity capture according to analytics consent, including withdrawal; newsletter opt-in is unrelated to analytics consent.
 
-The former preview-view event has been removed; historical GA data is retained.
-For special-order start and successful-submit events, see [special orders](special-orders.md#google-analytics).
+Immediately before the live checkout request, the application asks the existing Google tag for `client_id` and `session_id` in parallel, with a 300 ms timeout. The client identifier must match the existing `_ga` cookie in the browser and the server request. Numeric identifiers are validated and stored with the attempt, separately from Stripe metadata and the checkout fingerprint. Missing cookies, denied/blocked tracking, malformed identifiers or unavailable scripts leave checkout functioning. Without a permitted client identifier no server measurement is attempted; no substitute IDs are generated. A missing session ID still permits a purchase tied to the existing client, although session/channel attribution may be incomplete. Ads user data and personalization are denied in Measurement Protocol payloads. A session ID helps Google correlate events with existing acquisition data within Google's attribution window (the request must arrive within 24 hours of session start and the logged event must fall within the session). It does not guarantee attribution, especially for delayed payments or missing session events.
 
-## GA4 reporting setup
+The allowlisted payload includes catalog identity and price, order UUID, refund digest, verified amounts, and existing GA identifiers only. Customer contacts, private pickup locations, Stripe credentials, checkout keys, raw error text and signed/capability URLs are excluded. The server-only `GA4_API_SECRET` is never returned to the browser or logged. The Google tag is initialized before queued storefront events so early views can be collected.
 
-The application sends event names directly; do not create matching derived events
-in GA4, which would duplicate them. With Editor access to the property, go to
-**Admin → Data display → Custom definitions** and register event-scoped custom
-dimensions for `step_name`, `from_step`, `to_step`, `reason_code`, `flow_version`,
-and `preview_mode` as needed for reports. Register
-`item_id` and `item_variant` as event-scoped dimensions if you want to break down
-the custom blocked-add event by product; these events are not ecommerce `items`
-arrays. Add custom metrics for `item_count` and `available_date_count` if needed.
-Avoid registering individual pickup dates unless date-level reporting is needed.
-For filter reporting, register event-scoped dimensions for `filter_id`,
-`filter_label`, `category_id` and `show_all`, and a custom metric for `result_count`
-if needed. Collection starts after deployment; custom definitions are GA Admin
-configuration and do not backfill prior activity.
+## Durable delivery and recovery
 
-Build a funnel using `checkout_step_view` filtered to `bag`, then `pickup`, then
-`payment_preview`. Compare mobile and desktop,
-traffic sources, and users who encountered unavailable dates. Customers can add
-items directly from the storefront, so a product detail page is not required.
+`applySession` remains the payment authority after Stripe Session checks. It persists the verified paid status, amount, first verified time and optional promotion ID. It does not send GA requests or depend on the analytics service. New checkout attempts persist attribution and category snapshots. The webhook runs payment/stock persistence and order email delivery first. A request-scoped, post-response analytics pass then reads the paid order, stages the event in `analytics_events`, and claims delivery using a database lease. A recovered/replayed paid Session uses the same flow. When available, the verified latest captured charge gives the actual paid timestamp, including manual reconciliation. For a zero-dollar Checkout Session, the completion event timestamp or first verified observation is used. The private `commerce:reconcile` command completes payment and email reconciliation first, then scans tracked paid, partially refunded and refunded orders, including ones whose analytics staging failed. It enumerates Stripe refunds by payment intent and persists successful refund IDs only. No scheduled jobs or public maintenance endpoints were added.
 
-No GA4 property settings or custom definitions are changed by this code.
-Reporting setup reference:
-[Create event-scoped custom dimensions](https://support.google.com/analytics/answer/14239696).
+Purchases use one unique event key per order and a stable `transaction_id` for Google purchase deduplication. Refunds use one unique event key per successful refund. Delivery statuses are `pending`, `sending`, `sent`, and `review`. A 2xx response means **HTTP receipt**, not proof GA processed the event. Transient purchase errors and rate-limited sends retry with the same ID; a stale purchase claim can recover. Refund sends with ambiguous outcomes, including stale claims, go to review because replay could inflate refund revenue. Definite rate limits may retry. Other rejected requests and events beyond the 72-hour Measurement Protocol window go to review. Refunds wait until purchase receipt is recorded. Errors do not affect fulfillment, checkout, inventory or email status.
 
-## Verification
+The application logs a fixed, credential-free deferral message if analytics staging/recovery fails. The private command reports enabled, failed, pending and review counts. During authorized production operations, run `npm run commerce:reconcile` with the intended production database and Stripe credentials, `NODE_ENV=production`, `VERCEL_ENV=production`, the exact production `NEXT_PUBLIC_SITE_URL`, and `GA4_API_SECRET`. Use existing operator access and email-recovery procedures because the command also reconciles payments and emails. A local/sandbox environment keeps analytics disabled. Pending work should be recovered promptly, within 72 hours. Never switch a local or test fixture environment to production to exercise delivery.
 
-1. Use a local browser with Google's script and collection endpoints blocked to
-   avoid sending test activity to the property. Inspect commands in
-   `window.dataLayer` and confirm each starts with `event` and the expected name.
-2. Add a product, proceed to pickup, choose an enabled Friday, go back and
-   forward, close and reopen the drawer, then visit the confirmation preview.
-   Confirm one `add_to_cart` per successful Add to bag action with the correct
-   added quantity and USD value, including repeated adds to an existing line.
-   Confirm each view fires once per visit and the selected date applies to the
-   whole order. Confirmation navigation must not emit `checkout_closed`.
-3. Fill a product variant to its per-line quantity limit, close the bag, and attempt to add
-   more. Confirm `add_to_cart_blocked`, no `add_to_cart`, and no cart mutation.
-4. With an isolated schedule fixture containing no eligible dates, confirm one
-   `pickup_dates_unavailable` per visit without duplicates when the drawer rerenders.
-5. For a published build, use Tag Assistant/GA4 DebugView to verify receipt in
-   the intended property. Browser queue checks alone do not prove GA4 receipt.
-6. Change storefront filters with pointer and keyboard controls. Confirm one
-   `product_filter_select` per change, the displayed product count, and no events
-   on initial rendering or repeated clicks on the selected filter.
+For a `review` event, check GA for the order UUID and, for refunds, the `refund_reference` digest. If received, reconcile its delivery state to `sent` with an audited private database operation. If definitively absent and still within the 72-hour window, correct the cause and explicitly requeue that event as `pending` with its lease cleared. Do not blindly reset an uncertain refund. Events outside the window should stay documented as reporting differences rather than changing their historical timestamp. Use the validation server to investigate schema errors. There is no synthetic backfill of pre-migration purchases or orders without attribution.
 
-Payment completion remains authoritative only through verified Stripe webhooks
-and server-side reconciliation.
+## Migration and production configuration
+
+1. Review `drizzle/0011_needy_sunset_bain.sql` and the generated snapshot/journal. It adds nullable identity, category, verified payment and analytics reconciliation fields and the `analytics_events` table with delivery and order indexes. Existing orders remain valid. The migration does not backfill identities or change commerce business rules. Test on an isolated database first. Apply with the existing direct `DATABASE_URL_UNPOOLED` migration workflow only after production approval.
+2. In GA4 property **561419685**, open **Admin → Data streams → Web → G-FF1JFYJLTV → Measurement Protocol API secrets**. Create a named secret for Salted production ecommerce. Copy it securely once.
+3. In Vercel project settings, add `GA4_API_SECRET` as a sensitive **Production** server environment variable. `NEXT_PUBLIC_SITE_URL` must be exactly `https://saltedfocaccia.com`; Vercel supplies `NODE_ENV` and `VERCEL_ENV`. No new public measurement ID or other analytics secrets are needed. Keep the API secret unset in Preview and Development. The existing `ADMIN_GA4_*` reporting credentials serve a different purpose.
+4. Review the live Stripe restricted key permissions for Checkout Sessions/line items, PaymentIntents, Charges and Refunds reads. Subscribe the existing live endpoint to the current Checkout session events, `charge.refunded`, `refund.created` and `refund.updated`. These additions permit recovery for refunds that settle asynchronously; reconciliation also enumerates refunds. Keep the matching webhook signing secret. No live changes are included in this implementation.
+5. After approved deployment, verify GA4 web stream URL/measurement ID and enhanced measurement settings. In **Admin → Data display → Events/Key events**, verify `purchase` is a key event (normally marked by default); optionally mark `begin_checkout` if needed for a secondary funnel goal. Keep `stripe_checkout_redirect` as a handoff diagnostic. Do not create derived events with the same names or mark `refund` as a conversion.
+6. In web stream **Configure tag settings → Show all → List unwanted referrals**, add the applicable hosted checkout referral domain `checkout.stripe.com` if it appears in reports. Review actual Stripe referral values and do not broadly exclude unrelated traffic. This preserves the originating acquisition channel on returns. Measurement Protocol uses the originating captured session even if the buyer never returns to the site.
+7. Optionally register event-scoped custom dimensions for `step_name`, `from_step`, `to_step`, `reason_code`, `filter_id`, `filter_label`, `category_id`, `show_all` and metrics for `item_count`, `available_date_count`, `result_count`. Keep historical `flow_version` and `preview_mode` definitions as needed. Avoid registering high-cardinality fields such as order/refund identifiers unless necessary for a specific audit; use transaction ID reports and raw BigQuery export when available. For refund-level review without BigQuery, an event-scoped `refund_reference` custom dimension can be registered before launch.
+
+## Validation and verification
+
+- Run the repository checks (`lint`, `typecheck`, `test`, `build`, and `test:integration` with an isolated QA database). Tests mock GA HTTP transport and use synthetic Stripe envelopes; no sandbox or synthetic transaction is sent into production GA4.
+- To validate sample Measurement Protocol JSON, use Google's [Event Builder](https://ga-dev-tools.google/ga4/event-builder/) or the [validation endpoint](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events). POST the same JSON as `measurementPayload` to `https://www.google-analytics.com/debug/mp/collect?measurement_id=G-FF1JFYJLTV&api_secret=<server-secret>` with `validation_behavior: ENFORCE_RECOMMENDATIONS`. Use synthetic numeric client/session identifiers and a fictional transaction ID, never real customer details. Expect an empty `validationMessages` array. Only the `/debug/` endpoint is authorized for fixture validation; it does not populate reports or validate the API secret. Do not paste secrets in terminal history, screenshots or shared logs. The production collection endpoint is reserved for genuine live verified transactions.
+- Check an authorized published storefront with Tag Assistant, confirming the one Google tag, measurement ID, initial page view, list/detail views, cart deltas, bag view and checkout handoff. Inspect `dataLayer` for event names and product quantities. Check locally that `data-ga4` is absent and no Google script/network traffic occurs. Never force a production tag in localhost or a preview; use a separate GA test property for synthetic end-to-end DebugView work.
+- For real production observation after approval, use Tag Assistant/DebugView for the browser funnel. Server purchases are collected without debug mode; use Realtime where available and subsequently Monetization/Ecommerce purchases or transaction reports to confirm actual receipt. Google’s validation endpoint checks payload shape only; a successful HTTP response, Stripe test fixture, or UI confirmation alone cannot prove GA receipt.
+- Exercise one real order only with explicit business authorization, including promo code or zero-dollar checkout where appropriate, and compare its saved order UUID, items, charged amount and GA transaction. If a genuine refund occurs, compare the successful refund amount against the refund event; avoid creating artificial live transactions to validate analytics. A real customer need not visit `/order/success` for measurement.
+
+## Reconcile orders, revenue and refunds
+
+Use the existing private sales/monthly owner reporting workflow and Stripe Dashboard payment/refund exports for authoritative financial movement and timestamps. Stripe balance transaction posting dates can differ from Checkout completion or refund creation times; use the same Pacific date range and reconcile by order UUID (`metadata.order_id` / client reference) rather than only comparing daily totals. The financial report excludes free checkouts from positive payment totals; GA purchase count includes verified zero-dollar orders. Stripe fees, disputes and returned/failed refunds are separate from GA gross merchandise revenue.
+
+With read-only operator SQL on the intended production database, inspect aggregate eligible and untracked purchases after the deployment timestamp. For example:
+
+```sql
+select
+  case when a.analytics_identity is null then 'no permitted identifier'
+       else coalesce(e.status, 'not staged') end as tracking_status,
+  count(*) as orders,
+  sum(o.total_cents) as charged_cents
+from orders o
+join checkout_attempts a on a.order_id = o.id
+left join analytics_events e on e.order_id = o.id and e.name = 'purchase'
+where o.stripe_checkout_session_id like 'cs_live_%'
+  and o.payment_status in ('paid','partially_refunded','refunded')
+  and coalesce(e.occurred_at, o.paid_at) >= :launch_start
+  and coalesce(e.occurred_at, o.paid_at) < :report_end
+group by 1;
+```
+
+Inspect delivery status and per-transaction amounts without exporting client identifiers or contacts:
+
+```sql
+select order_id as transaction_id, name, value_cents, occurred_at,
+       case when name = 'refund' then encode(sha256(convert_to(key, 'UTF8')), 'hex') end as refund_reference,
+       status, sent_at
+from analytics_events
+where occurred_at >= :report_start and occurred_at < :report_end
+order by occurred_at, order_id, name;
+```
+
+In GA4 Explore or the GA Data API, compare `transactionId`, `ecommercePurchases`/purchase event count, `purchaseRevenue`, `refundAmount` and item revenue by product/variant. Use `grossPurchaseRevenue` or sum `purchase` event values for gross comparison and compare refund amounts independently; GA net purchase revenue can already reflect refunds. Divide Stripe/Postgres cents by 100. Compare eligible `sent` purchase count and gross value with GA, then account for missing-permission identifiers, pre-migration orders, pending/review records, delayed GA processing (allow 24–48 hours), date boundaries, and zero-dollar transactions. Investigate unexplained discrepancies rather than treating GA as the accounting source. Partial refunds without item data reconcile financially at transaction level. GA `sent` indicates transport receipt only.
+
+## Funnel exploration
+
+Create a Funnel exploration with an **open** funnel to accommodate customers who add directly from the menu or arrive at a product page. Steps in order are `view_item_list` or `view_item` (optional discovery), `add_to_cart`, `view_cart`, `begin_checkout`, `stripe_checkout_redirect`, `purchase`. Allow indirect following steps and use a time limit appropriate for same-session checkout, plus a longer comparison for delayed payments. Use a separate closed funnel starting at `begin_checkout` to compare checkout completion by session default channel group, source/medium, device category and campaign. Review custom `pickup_dates_unavailable` and `checkout_back` for diagnostics. Keep `add_payment_info` out of this hosted funnel until there is a reliable payment-submission signal. Refunds belong in a post-purchase revenue report. Users without permitted GA identifiers are absent from the measured conversion denominator or purchase attribution; compare these rates alongside verified Stripe order volume.
+
+## Implementation and local verification (December 21, 2026)
+
+| Area                                              | Files                                                                                                                                                                                                                                               |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser tag, policy, typed events and attribution | `src/lib/analytics.ts`, `src/lib/analytics-policy.ts`, `src/lib/ecommerce.ts`, `src/components/layout/storefront-shell.tsx`, `src/components/layout/storefront-analytics.tsx`                                                                       |
+| Product and cart interactions                     | `src/components/commerce/product-analytics.tsx`, product cards/links/images, storefront filter, product/recipe/home routes, cart provider/drawer and checkout payment                                                                               |
+| Verified payment, delivery and reconciliation     | `src/commerce/analytics-payload.ts`, `src/commerce/analytics-delivery.ts`, `src/commerce/store.ts`, `src/commerce/checkout.ts`, `src/commerce/validation.ts`, Checkout and Stripe webhook routes, `scripts/commerce.ts`, `scripts/stripe-listen.ts` |
+| Persistence and generated types                   | `src/db/schema.ts`, migration `0011_needy_sunset_bain.sql`, Drizzle journal/snapshot, published catalog query and generated Sanity types                                                                                                            |
+| Tests                                             | `tests/analytics.test.ts`, `tests/ecommerce-tracking.test.ts`, `tests/commerce.integration.ts`, checkout/filter/special-order browser tests, Playwright configuration                                                                               |
+
+- Unit suite passed 161 tests. Lint completed with two pre-existing unused-variable warnings.
+- The full integration run passed 53 tests against an automatically expiring, schema-only Neon QA branch with an empty isolated database migrated from the full committed migration history. The three final targeted analytics integration cases also passed, including the additional discounted purchase and single full refund case. Stripe fixtures and GA HTTP requests were mocked. The application database was never migrated.
+- The local production build and TypeScript checks passed. Three targeted Playwright checks passed against the local production build with an isolated QA database and intercepted Checkout/special-order endpoints. The expected Playwright browser revision was missing; after retrying with the installed headless Chromium, all three passed. The checkout fixture clicks the visible size label and asserts the radio is checked. Local checkout, product filtering and special-order interactions preserved their behavior while GA collection was suppressed.
+- All 11 focused analytics tests passed again. Google's `/debug/mp/collect` endpoint returned HTTP 200 and an empty `validationMessages` array under `ENFORCE_RECOMMENDATIONS` for six payloads generated by the application. They covered a $64.98 multi-item purchase, a $57.79 discounted purchase with a split unit price, a $0 purchase, a purchase without a session ID, a $57.79 full refund and a $1.23 partial refund.
+- On December 21 at 5:31 a.m. Pacific, the server transport used the local secret and a fresh storefront session to send one authorized `salted_mp_receipt_check` diagnostic to stream `G-FF1JFYJLTV`. Google returned HTTP 204. [GA4 Realtime](https://analytics.google.com/analytics/web/#/a413986208p561419685/realtime/overview) showed exactly one occurrence in property `561419685` and no key events. The diagnostic contained no transaction or revenue. The Realtime view covers a rolling 30-minute window.
+- This verifies live Measurement Protocol delivery from the local environment. End-to-end purchase and refund reporting still requires matching genuine Stripe activity to GA4 transaction IDs and values after rollout. All synthetic transactions went exclusively to Google's validation endpoint. The local reporting service account's Google Analytics Data API was disabled, so the receipt check used the signed-in GA4 interface.
+- Remaining operational limitations are the hosted payment-submission visibility gap, partial-refund item attribution, incomplete acquisition attribution without a captured GA session, consent-related missing purchases, and manual review of ambiguous refund sends or expired events.
+
+## References
+
+- [GA4 ecommerce implementation](https://developers.google.com/analytics/devguides/collection/ga4/ecommerce)
+- [GA4 recommended events and item specifications](https://developers.google.com/analytics/devguides/collection/ga4/reference/events)
+- [Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4)
+- [Measurement Protocol reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference)
+- [Validate events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events)
+- [GA4 unwanted referrals](https://support.google.com/analytics/answer/10327750)
+- [Stripe Checkout line items](https://docs.stripe.com/api/checkout/sessions/line_items)
+- [Stripe refunds](https://docs.stripe.com/api/refunds/list)

@@ -102,7 +102,7 @@ npm run build
 
 The existing webpack production build is retained. Tests cover complete-cart availability, DST/cutoff rules, catalog pricing, analytics, stega-aware removals, Portable Text, image annotations, missing images, deleted catalog identities, and blank variant labels. The optional `npm run cms:qa -- prepare|long|clear|inactive|cleanup` workflow creates only a clearly identified temporary draft and a short-lived preview session, for authenticated browser QA. Always run cleanup. It does not publish or alter real content. See [Phase 2 QA/report](docs/phase-2-report.md) for performed checks and remaining editor acceptance steps.
 
-Google Analytics (`G-FF1JFYJLTV`) remains on storefront routes. Order confirmation opens in a separate root layout without the analytics script. It records no purchase event. See [analytics](docs/analytics.md).
+Google Analytics (`G-FF1JFYJLTV`, property `561419685`) records standard ecommerce funnel events on the published production apex. Verified live Stripe purchases and successful refunds use the server-side Measurement Protocol and durable Postgres delivery state. Order confirmation remains in a separate root layout without GA. Configure `GA4_API_SECRET` in Production and apply the GA4 migration after review. See [analytics setup, recovery and reconciliation](docs/analytics.md).
 
 ## Deployment and future work
 

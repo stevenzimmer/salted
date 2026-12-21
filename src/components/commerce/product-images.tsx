@@ -50,9 +50,11 @@ function ProductImage({
 export function ProductCardImage({
   preload = false,
   sizes,
+  listId,
 }: {
   preload?: boolean;
   sizes: string;
+  listId?: string;
 }) {
   const { product, variant } = useProductSelection();
   const selection = getProductImage(product, variant);
@@ -71,6 +73,7 @@ export function ProductCardImage({
           />
           <ProductCardLink
             slug={product.slug}
+            listId={listId}
             className="product-image-link absolute inset-0 z-10"
             aria-label={`View ${clean(product.name) || "product"}`}
           />

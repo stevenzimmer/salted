@@ -1823,12 +1823,13 @@ export type TERMS_QUERY_RESULT = {
 
 // Source: src/sanity/lib/queries.ts
 // Variable: COMMERCE_CATALOG_QUERY
-// Query: *[_type == "product"]{_id, id, active, displayName, variants[]{id, active, label, price}}
+// Query: *[_type == "product"]{_id, id, active, displayName, "categoryId": category._ref, variants[]{id, active, label, price}}
 export type COMMERCE_CATALOG_QUERY_RESULT = Array<{
   _id: string;
   id: string;
   active: boolean | null;
   displayName: string | null;
+  categoryId: string;
   variants: Array<{
     id: string;
     active: boolean | null;
@@ -1961,7 +1962,7 @@ declare global {
     '*[_type == "recipesPage" && _id == "recipesPage"][0]': RECIPES_PAGE_QUERY_RESULT;
     '*[_type == "privacyPage" && _id == "privacyPage"][0]': PRIVACY_QUERY_RESULT;
     '*[_type == "termsPage" && _id == "termsPage"][0]': TERMS_QUERY_RESULT;
-    '*[_type == "product"]{_id, id, active, displayName, variants[]{id, active, label, price}}': COMMERCE_CATALOG_QUERY_RESULT;
+    '*[_type == "product"]{_id, id, active, displayName, "categoryId": category._ref, variants[]{id, active, label, price}}': COMMERCE_CATALOG_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0].marketingConsent.label': MARKETING_CONSENT_QUERY_RESULT;
     '*[_type == "product" && id == $productId][0...2]{"url": image.asset->url}': MONTHLY_OWNER_IMAGE_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}': ORDER_EMAIL_QUERY_RESULT;

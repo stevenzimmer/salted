@@ -13,12 +13,14 @@ type ProductCardProps = {
   copy?: CommerceCopy["product"];
   variant?: "default" | "preview" | "storefront";
   preload?: boolean;
+  listId?: string;
 };
 export function ProductCard({
   product,
   copy,
   variant = "default",
   preload = false,
+  listId,
 }: ProductCardProps) {
   const Heading = variant === "preview" ? "h2" : "h3";
   const showDetailsLink = variant !== "storefront";
@@ -48,6 +50,7 @@ export function ProductCard({
     <ProductSelectionProvider product={product}>
       <article className="product-card h-full relative" data-variant={variant}>
         <ProductCardImage
+          listId={listId}
           preload={preload}
           sizes={
             variant === "preview"
@@ -61,7 +64,7 @@ export function ProductCard({
               <div className="product-heading">
                 {hasText(product.name) ? (
                   <Heading>
-                    <ProductCardLink slug={product.slug}>
+                    <ProductCardLink slug={product.slug} listId={listId}>
                       {product.name}
                     </ProductCardLink>
                   </Heading>
@@ -86,6 +89,7 @@ export function ProductCard({
                     <ProductCardLink
                       className="product-details-link"
                       slug={product.slug}
+                      listId={listId}
                     >
                       {copy.details}
                       <ArrowUpRight size={13} aria-hidden="true" />

@@ -59,6 +59,7 @@ export function sessionParams(
     expires_at: Math.floor(expiresAt.getTime() / 1000),
     line_items: lines.map((l) => ({
       quantity: l.quantity,
+      metadata: { product_id: l.productId, variant_id: l.variantId },
       price_data: {
         currency: "usd",
         unit_amount: l.unitPrice,

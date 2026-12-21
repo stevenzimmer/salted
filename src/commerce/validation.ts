@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
+import { analyticsIdentity } from "../lib/ecommerce";
 import { pickupDayInput } from "../lib/pickup-policy";
 
 export class CommerceError extends Error {
@@ -42,6 +43,7 @@ export const checkoutInput = z
     items: cartInput,
     pickupDate: calendarDay,
     requestKey: z.uuid(),
+    analytics: analyticsIdentity.optional().catch(undefined),
     marketingOptIn: z.boolean().default(false),
     marketingConsentText: z.string().max(2000).optional(),
     reviewedPrices: z
@@ -70,6 +72,7 @@ export type PriceLine = {
   productId: string;
   variantId: string;
   productName: string;
+  categoryId?: string;
   variantName: string;
   unitPrice: number;
   quantity: number;

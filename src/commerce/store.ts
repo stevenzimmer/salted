@@ -24,6 +24,7 @@ import { openPickupMonth, type PickupCalendar } from "../lib/pickup-policy";
 import { pickupConfig } from "../data/pickup-config";
 import { recordPaidMarketingConsent } from "../marketing/preferences";
 import { checkoutSessionMode, type StripeMode } from "./stripe-mode";
+import { productionAnalytics } from "../lib/analytics-policy";
 import { checkoutPaymentComplete, checkoutTotal } from "./checkout-payment";
 import {
   noMarketingConsent,
@@ -45,6 +46,7 @@ export type PaymentSession = Pick<
   | "status"
   | "payment_intent"
 > & {
+  discounts?: Stripe.Checkout.Session["discounts"];
   customer_details: {
     email: string | null;
     name: string | null;
@@ -187,6 +189,7 @@ export async function createCheckoutAttempt(
         orderId,
         expiresAt,
         stripeParams: params(orderId, expiresAt),
+        analyticsIdentity: productionAnalytics() ? input.analytics : undefined,
       })
       .returning();
     for (const line of lines) {
@@ -195,6 +198,7 @@ export async function createCheckoutAttempt(
         productId: line.productId,
         variantId: line.variantId,
         productNameSnapshot: line.productName,
+        categorySnapshot: line.categoryId,
         variantNameSnapshot: line.variantName,
         unitPriceCents: line.unitPrice,
         quantity: line.quantity,
@@ -272,10 +276,17 @@ function verifySession(
     );
   return total;
 }
+function promotionIdentifier(
+  discounts: PaymentSession["discounts"],
+): string | undefined {
+  const id = discounts?.[0]?.promotion_code;
+  const value = typeof id === "string" ? id : id?.id;
+  return value && /^promo_[a-zA-Z0-9]+$/.test(value) ? value : undefined;
+}
 export async function applySession(
   db: Database,
   session: PaymentSession,
-  event?: { id: string; type: string },
+  event?: { id: string; type: string; created?: number },
 ) {
   return db.transaction(async (tx) => {
     // Event ID is inserted inside the same transaction as the state change.
@@ -341,6 +352,15 @@ export async function applySession(
         .update(orders)
         .set({
           paymentStatus: "paid",
+          paidAt:
+            event?.created &&
+            [
+              "checkout.session.completed",
+              "checkout.session.async_payment_succeeded",
+            ].includes(event.type)
+              ? new Date(event.created * 1000)
+              : new Date(),
+          analyticsCoupon: promotionIdentifier(session.discounts),
           orderStatus: "confirmed",
           totalCents: total,
           stripePaymentIntentId: intent,

@@ -1,3 +1,5 @@
+import { productAnalyticsItem } from "@/lib/analytics";
+import { ProductListAnalytics } from "@/components/commerce/product-analytics";
 import { hasProductCardContent } from "@/sanity/lib/card-content";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -210,12 +212,17 @@ export default async function RecipePage({ params }: Props) {
             eyebrow={c?.relatedEyebrow}
             heading={c?.relatedHeading}
           />
+          <ProductListAnalytics
+            listId="recipe_products"
+            items={related.map((product) => productAnalyticsItem(product))}
+          />
           <div className="related-product-grid">
             {related.map((product) => (
               <ProductCard
                 product={product}
                 key={product.id}
                 copy={commerce?.product}
+                listId="recipe_products"
               />
             ))}
           </div>

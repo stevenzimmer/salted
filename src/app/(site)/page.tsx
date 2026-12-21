@@ -1,3 +1,4 @@
+import { productAnalyticsItem } from "@/lib/analytics";
 import {
   hasProductCardContent,
   // hasRecipeCardContent,
@@ -135,11 +136,13 @@ export default async function HomePage() {
             items={visibleProducts.map((product) => ({
               id: product.id,
               category: product.category,
+              analyticsItem: productAnalyticsItem(product),
               content: (
                 <ProductCard
                   product={product}
                   copy={commerce?.product}
                   variant="storefront"
+                  listId="menu"
                 />
               ),
             }))}

@@ -7,6 +7,8 @@ import { Text } from "@/components/cms/text";
 import { StorefrontFilterContext } from "@/components/commerce/product-card-link";
 import type { ReactNode } from "react";
 import { trackProductFilterSelect } from "@/lib/analytics";
+import { ProductListAnalytics } from "@/components/commerce/product-analytics";
+import type { EcommerceItem } from "@/lib/ecommerce";
 import { productFilters } from "@/lib/product-filters";
 
 export function ProductStorefront({
@@ -18,6 +20,7 @@ export function ProductStorefront({
     id: string;
     category: string;
     content: ReactNode;
+    analyticsItem: EcommerceItem;
   }[];
 }) {
   const selectedKey = useSearchParams()?.get("filter");
@@ -45,9 +48,19 @@ export function ProductStorefront({
     });
   }
 
+  const visible = items.filter(
+    (item) =>
+      !currentFilter ||
+      currentFilter.showAll ||
+      item.category === currentFilter.category,
+  );
   if (!items.length) return null;
   return (
     <>
+      <ProductListAnalytics
+        listId="menu"
+        items={visible.map((item) => item.analyticsItem)}
+      />
       {filters.length || hasText(copy?.menuNote) ? (
         <div className="storefront-toolbar">
           {filters.length ? (
@@ -73,16 +86,9 @@ export function ProductStorefront({
       ) : null}
       <StorefrontFilterContext value={selectedFilter?.key}>
         <div className="product-grid" aria-live="polite">
-          {items
-            .filter(
-              (item) =>
-                !currentFilter ||
-                currentFilter.showAll ||
-                item.category === currentFilter.category,
-            )
-            .map((item) => (
-              <div key={item.id}>{item.content}</div>
-            ))}
+          {visible.map((item) => (
+            <div key={item.id}>{item.content}</div>
+          ))}
         </div>
       </StorefrontFilterContext>
     </>

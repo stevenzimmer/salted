@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { stripeClient, stripeMode } from "@/commerce/config";
 import { verifyWebhook, webhookFailureReason } from "@/commerce/webhook";
 import { applySession, recordRefund } from "@/commerce/store";
 import { withDatabase } from "@/db/client";
 import { processedStripeEvents } from "@/db/schema";
+import { deliverPaymentAnalytics } from "@/commerce/analytics-delivery";
 import { deliverSessionEmails } from "@/commerce/email";
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,20 +48,55 @@ export async function POST(request: Request) {
       );
       stage = "payment_persistence";
       await withDatabase((db) =>
-        applySession(db, session, { id: event.id, type: event.type }),
+        applySession(db, session, {
+          id: event.id,
+          type: event.type,
+          created: event.created,
+        }),
       );
+      if (session.livemode)
+        after(() => deliverPaymentAnalytics({ sessionId: session.id }));
       // Duplicate payment events must still recover a previously failed email.
       stage = "order_email_delivery";
       await deliverSessionEmails(session.id);
-    } else if (event.type === "charge.refunded") {
+    } else if (
+      event.type === "charge.refunded" ||
+      event.type === "refund.created" ||
+      event.type === "refund.updated"
+    ) {
       stage = "charge_retrieval";
-      const charge = await stripeClient().charges.retrieve(
-        event.data.object.id,
-      );
+      const stripe = stripeClient();
+      const object = event.data.object;
+      // Refund lifecycle events can precede successful settlement. Preserve
+      // existing charge-based order handling and only act on succeeded refunds.
+      if (object.object === "refund") {
+        const refund = await stripe.refunds.retrieve(object.id);
+        if (refund.status !== "succeeded")
+          return NextResponse.json({ received: true });
+      }
+      const chargeId =
+        object.object === "charge"
+          ? object.id
+          : object.object === "refund"
+            ? typeof object.charge === "string"
+              ? object.charge
+              : object.charge?.id
+            : undefined;
+      if (!chargeId)
+        return new NextResponse("Invalid refund object", { status: 400 });
+      const charge = await stripe.charges.retrieve(chargeId);
       stage = "refund_persistence";
-      await withDatabase((db) =>
-        recordRefund(db, charge, { id: event.id, type: event.type }),
-      );
+      if (charge.amount_refunded > 0) {
+        await withDatabase((db) =>
+          recordRefund(db, charge, { id: event.id, type: event.type }),
+        );
+        const intent =
+          typeof charge.payment_intent === "string"
+            ? charge.payment_intent
+            : charge.payment_intent?.id;
+        if (intent && charge.livemode)
+          after(() => deliverPaymentAnalytics({ intentId: intent }, true));
+      }
     } else {
       if (seen.length) return NextResponse.json({ received: true });
       stage = "ignored_event_persistence";

@@ -14,6 +14,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import type Stripe from "stripe";
+import type { AnalyticsIdentity } from "../lib/ecommerce";
 import type { EmailPayload } from "../commerce/email-types";
 const timestamps = () => ({
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -114,6 +115,11 @@ export const orders = pgTable(
     stripeCheckoutSessionId: text("stripe_checkout_session_id"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     ownerHash: text("owner_hash").notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    analyticsCoupon: text("analytics_coupon"),
+    analyticsCheckedAt: timestamp("analytics_checked_at", {
+      withTimezone: true,
+    }),
     paymentReconciledAt: timestamp("payment_reconciled_at", {
       withTimezone: true,
     }),
@@ -247,6 +253,7 @@ export const checkoutAttempts = pgTable(
       .notNull()
       .default("creating"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    analyticsIdentity: jsonb("analytics_identity").$type<AnalyticsIdentity>(),
     stripeParams: jsonb("stripe_params")
       .$type<Stripe.Checkout.SessionCreateParams>()
       .notNull(),
@@ -278,6 +285,7 @@ export const orderItems = pgTable(
     productId: text("product_id").notNull(),
     variantId: text("variant_id").notNull(),
     productNameSnapshot: text("product_name_snapshot").notNull(),
+    categorySnapshot: text("category_snapshot"),
     variantNameSnapshot: text("variant_name_snapshot").notNull(),
     unitPriceCents: integer("unit_price_cents").notNull(),
     quantity: integer().notNull(),
@@ -469,5 +477,36 @@ export const monthlyOwnerReports = pgTable(
       "report_frozen",
       sql`(${t.attempts} = 0 and ${t.firstAttemptAt} is null and ${t.aggregate} is null and ${t.payload} is null) or (${t.attempts} > 0 and ${t.firstAttemptAt} is not null and ${t.aggregate} is not null and ${t.payload} is not null)`,
     ),
+  ],
+);
+
+// Durable GA4 delivery claims. Purchases are keyed by order, refunds by Stripe refund ID.
+export const analyticsEvents = pgTable(
+  "analytics_events",
+  {
+    key: text().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    name: text({ enum: ["purchase", "refund"] }).notNull(),
+    valueCents: integer("value_cents").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    status: text({ enum: ["pending", "sending", "sent", "review"] })
+      .notNull()
+      .default("pending"),
+    leaseId: uuid("lease_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [
+    index("analytics_delivery_status").on(t.status, t.updatedAt),
+    index("analytics_order_events").on(t.orderId, t.name),
+    check("analytics_event_name", sql`${t.name} in ('purchase','refund')`),
+    check(
+      "analytics_event_status",
+      sql`${t.status} in ('pending','sending','sent','review')`,
+    ),
+    check("analytics_value", sql`${t.valueCents} >= 0`),
   ],
 );
