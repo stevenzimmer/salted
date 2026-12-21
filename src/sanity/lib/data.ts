@@ -16,6 +16,8 @@ export const getGlobalContent = cache(async () => {
     commerce: data.commerce
       ? {
           ...data.commerce,
+          // Ignore any legacy report copy initialized before the schema was removed.
+          monthlyOwnerReport: undefined,
           orderEmail: data.commerce.orderEmail
             ? {
                 openConfirmation: data.commerce.orderEmail.openConfirmation,

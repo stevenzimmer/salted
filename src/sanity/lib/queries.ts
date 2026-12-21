@@ -49,6 +49,9 @@ export const COMMERCE_CATALOG_QUERY = defineQuery(
 export const MARKETING_CONSENT_QUERY = defineQuery(
   `*[_type == "commerceCopy" && _id == "commerceCopy"][0].marketingConsent.label`,
 );
+export const MONTHLY_OWNER_IMAGE_QUERY = defineQuery(
+  `*[_type == "product" && id == $productId][0...2]{"url": image.asset->url}`,
+);
 export const ORDER_EMAIL_QUERY = defineQuery(
   `*[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}`,
 );

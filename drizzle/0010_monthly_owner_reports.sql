@@ -1,0 +1,22 @@
+CREATE TABLE "monthly_owner_reports" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"month" date NOT NULL,
+	"state" text DEFAULT 'pending' NOT NULL,
+	"schema_version" integer NOT NULL,
+	"aggregate" jsonb,
+	"payload" jsonb,
+	"first_attempt_at" timestamp with time zone,
+	"attempts" integer DEFAULT 0 NOT NULL,
+	"lease_id" uuid,
+	"lease_until" timestamp with time zone,
+	"provider_id" text,
+	"accepted_at" timestamp with time zone,
+	"failure_code" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "monthly_owner_reports_month_unique" UNIQUE("month"),
+	CONSTRAINT "report_month" CHECK (extract(day from "monthly_owner_reports"."month") = 1),
+	CONSTRAINT "report_state" CHECK ("monthly_owner_reports"."state" in ('pending','working','accepted','review')),
+	CONSTRAINT "report_accepted" CHECK ("monthly_owner_reports"."state" <> 'accepted' or ("monthly_owner_reports"."provider_id" is not null and "monthly_owner_reports"."accepted_at" is not null and "monthly_owner_reports"."attempts" > 0)),
+	CONSTRAINT "report_frozen" CHECK (("monthly_owner_reports"."attempts" = 0 and "monthly_owner_reports"."first_attempt_at" is null and "monthly_owner_reports"."aggregate" is null and "monthly_owner_reports"."payload" is null) or ("monthly_owner_reports"."attempts" > 0 and "monthly_owner_reports"."first_attempt_at" is not null and "monthly_owner_reports"."aggregate" is not null and "monthly_owner_reports"."payload" is not null))
+);

@@ -2,6 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
   "schedules": {
+    "monthly-owner-report": {
+      "schedule": "0 8 1 * *",
+      "timezone": "America/Los_Angeles",
+      "path": "/api/cron/monthly-owner-report",
+      "requestMethod": "GET"
+    },
     "pickup-reminders": {
       "schedule": "0 9 * * *",
       "timezone": "America/Los_Angeles",

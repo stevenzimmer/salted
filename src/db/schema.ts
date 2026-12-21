@@ -434,3 +434,40 @@ export const marketingSubscriptions = pgTable(
     ),
   ],
 );
+
+export const monthlyOwnerReports = pgTable(
+  "monthly_owner_reports",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    month: date().notNull().unique(),
+    state: text({ enum: ["pending", "working", "accepted", "review"] })
+      .notNull()
+      .default("pending"),
+    schemaVersion: integer("schema_version").notNull(),
+    aggregate: jsonb(),
+    payload: jsonb().$type<EmailPayload>(),
+    firstAttemptAt: timestamp("first_attempt_at", { withTimezone: true }),
+    attempts: integer().notNull().default(0),
+    leaseId: uuid("lease_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    providerId: text("provider_id"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    failureCode: text("failure_code"),
+    ...timestamps(),
+  },
+  (t) => [
+    check("report_month", sql`extract(day from ${t.month}) = 1`),
+    check(
+      "report_state",
+      sql`${t.state} in ('pending','working','accepted','review')`,
+    ),
+    check(
+      "report_accepted",
+      sql`${t.state} <> 'accepted' or (${t.providerId} is not null and ${t.acceptedAt} is not null and ${t.attempts} > 0)`,
+    ),
+    check(
+      "report_frozen",
+      sql`(${t.attempts} = 0 and ${t.firstAttemptAt} is null and ${t.aggregate} is null and ${t.payload} is null) or (${t.attempts} > 0 and ${t.firstAttemptAt} is not null and ${t.aggregate} is not null and ${t.payload} is not null)`,
+    ),
+  ],
+);

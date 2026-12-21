@@ -19,7 +19,7 @@ import {
   migratePickupReminderCopy,
 } from "../scripts/migrations/pickup-reminder";
 
-test("Vercel configuration defines one daily pickup reminder schedule at 9am Pacific", () => {
+test("Vercel configuration defines exactly the monthly report and daily pickup reminder schedules", () => {
   const config: {
     fluid?: unknown;
     crons?: unknown;
@@ -30,6 +30,12 @@ test("Vercel configuration defines one daily pickup reminder schedule at 9am Pac
   assert.equal(config.fluid, true);
   assert.equal(Object.hasOwn(config, "crons"), false);
   assert.deepEqual(config.schedules, {
+    "monthly-owner-report": {
+      schedule: "0 8 1 * *",
+      timezone: "America/Los_Angeles",
+      path: "/api/cron/monthly-owner-report",
+      requestMethod: "GET",
+    },
     "pickup-reminders": {
       schedule: "0 9 * * *",
       timezone: "America/Los_Angeles",

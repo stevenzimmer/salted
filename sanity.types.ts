@@ -1843,6 +1843,13 @@ export type COMMERCE_CATALOG_QUERY_RESULT = Array<{
 export type MARKETING_CONSENT_QUERY_RESULT = string | null;
 
 // Source: src/sanity/lib/queries.ts
+// Variable: MONTHLY_OWNER_IMAGE_QUERY
+// Query: *[_type == "product" && id == $productId][0...2]{"url": image.asset->url}
+export type MONTHLY_OWNER_IMAGE_QUERY_RESULT = Array<{
+  url: string | null;
+}>;
+
+// Source: src/sanity/lib/queries.ts
 // Variable: ORDER_EMAIL_QUERY
 // Query: *[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}
 export type ORDER_EMAIL_QUERY_RESULT = {
@@ -1956,6 +1963,7 @@ declare global {
     '*[_type == "termsPage" && _id == "termsPage"][0]': TERMS_QUERY_RESULT;
     '*[_type == "product"]{_id, id, active, displayName, variants[]{id, active, label, price}}': COMMERCE_CATALOG_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0].marketingConsent.label': MARKETING_CONSENT_QUERY_RESULT;
+    '*[_type == "product" && id == $productId][0...2]{"url": image.asset->url}': MONTHLY_OWNER_IMAGE_QUERY_RESULT;
     '*[_type == "commerceCopy" && _id == "commerceCopy"][0]{orderEmail, "pickupGuidance": checkout.pickupGuidance}': ORDER_EMAIL_QUERY_RESULT;
     '*[_type == "pickupPage" && _id == "pickupPage"][0]{blackoutDates, extraPickupDates}': PICKUP_CALENDAR_QUERY_RESULT;
     '*[_type == "siteSettings" && _id == "siteSettings"][0]{seo, searchBusiness, brand, contact}': SEARCH_SETTINGS_QUERY_RESULT;

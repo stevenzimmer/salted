@@ -103,3 +103,7 @@ For future signed newsletter links, set `MARKETING_UNSUBSCRIBE_SECRET` to a dedi
 ## Flexible pickup date rollout
 
 On the next authorized deployment, apply `0009_pink_vulcan.sql` to the intended application database after verifying it on isolated QA. The migration drops the Friday-only constraint and preserves existing pickup rows. Deploy the new storefront and Studio before publishing extra pickup dates. Clear the legacy Wednesday deadline from **Pickup Info → When → Body** before exposing the new automatic deadline. After deployment, verify that **pickup-reminders** runs daily at 9 am Pacific in the Vercel dashboard. See the [pickup operations guide](manual-menu-launch.md) for editor and verification steps.
+
+## Monthly owner report
+
+Monthly delivery defaults to enabled in Production when the required configuration is present. Set `MONTHLY_OWNER_REPORT_ENABLED=false` for a disabled review deployment. Follow the [monthly report runbook](monthly-owner-report.md) for the additive migration, built-in email copy, private reader configuration, schedule verification, activation and first-of-month operator check. Preserve the daily pickup job.
