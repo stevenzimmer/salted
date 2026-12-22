@@ -67,7 +67,7 @@ Object.assign(process.env, {
   EMAIL_FROM: mailbox,
   RESEND_API_KEY: "mock",
   STRIPE_REPORTING_ACCOUNT_ID: "acct_fixture",
-  ADMIN_STRIPE_READ_KEY: ["rk", "live", "fixture"].join("_"),
+  STRIPE_SECRET_KEY: ["rk", "live", "fixture"].join("_"),
 });
 async function fixture(fn: (db: Database) => Promise<void>) {
   await database(async (db) => {

@@ -18,7 +18,11 @@ import { renderMonthlyReport } from "../src/emails/monthly-owner-report";
 import { comparable, mailbox, origin } from "../src/reporting/build";
 import { handleMonthlyCron } from "../src/reporting/cron";
 import { channels } from "../src/reporting/channels";
-import { readActivity, type Reader } from "../src/reporting/stripe-activity";
+import {
+  readActivity,
+  stripeReader,
+  type Reader,
+} from "../src/reporting/stripe-activity";
 
 const now = new Date("2027-01-01T16:00Z");
 const range = period("2026-12");
@@ -476,6 +480,17 @@ test("shared dashboard credentials use independent Google identities and read-on
   delete process.env.ADMIN_GSC_SERVICE_ACCOUNT_JSON;
 });
 
+test("reporting reader accepts secret and restricted keys for the matching mode", () => {
+  for (const prefix of ["sk", "rk"]) {
+    for (const mode of ["test", "live"] as const) {
+      const key = [prefix, mode, "mock"].join("_");
+      assert.doesNotThrow(() => stripeReader(key, mode));
+      assert.throws(() => stripeReader(key, mode === "test" ? "live" : "test"));
+    }
+  }
+  assert.throws(() => stripeReader("", "live"));
+});
+
 test("cron refuses HEAD, requires exact bearer and production gates, redacts failures", async () => {
   const secret = "a".repeat(40);
   Object.assign(process.env, {
@@ -487,7 +502,7 @@ test("cron refuses HEAD, requires exact bearer and production gates, redacts fai
     EMAIL_FROM: mailbox,
     RESEND_API_KEY: "fake",
     STRIPE_REPORTING_ACCOUNT_ID: "acct_mock",
-    ADMIN_STRIPE_READ_KEY: ["rk", "live", "mock"].join("_"),
+    STRIPE_SECRET_KEY: ["sk", "live", "mock"].join("_"),
   });
   let calls = 0;
   const run = async (month: string) => {
@@ -529,12 +544,17 @@ test("cron refuses HEAD, requires exact bearer and production gates, redacts fai
   assert.equal((await call()).status, 503);
   assert.equal(calls, 0);
   process.env.ORDER_NOTIFICATION_EMAIL = mailbox;
+  process.env.STRIPE_SECRET_KEY = ["sk", "test", "mock"].join("_");
+  assert.equal((await call()).status, 503);
+  assert.equal(calls, 0);
+  process.env.STRIPE_SECRET_KEY = ["sk", "live", "mock"].join("_");
   const response = await call();
   assert.equal(response.status, 503);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await response.json(), { status: "failed" });
   assert.equal(calls, 1);
   process.env.MONTHLY_OWNER_REPORT_ENABLED = "true";
+  process.env.STRIPE_SECRET_KEY = ["rk", "live", "mock"].join("_");
   assert.equal((await call()).status, 503);
   assert.equal(calls, 2);
 });

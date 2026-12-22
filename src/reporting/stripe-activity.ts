@@ -21,7 +21,7 @@ export type Reader = {
   session: (id: string) => Promise<unknown>;
 };
 export function stripeReader(key: string, mode: StripeMode): Reader {
-  verify(new RegExp("^rk_" + mode + "_[A-Za-z0-9]+$").test(key));
+  verify(new RegExp("^(sk|rk)_" + mode + "_[A-Za-z0-9]+$").test(key));
   const stripe = new Stripe(key, { timeout: 8000, maxNetworkRetries: 0 });
   return {
     account: () => stripe.accounts.retrieve(null),

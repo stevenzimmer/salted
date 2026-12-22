@@ -30,7 +30,7 @@ export function checkDelivery() {
       process.env.ORDER_NOTIFICATION_EMAIL === mailbox &&
       process.env.EMAIL_FROM === mailbox &&
       process.env.RESEND_API_KEY?.trim() &&
-      /^rk_live_[a-zA-Z0-9]+$/.test(process.env.ADMIN_STRIPE_READ_KEY ?? "") &&
+      /^(sk|rk)_live_[a-zA-Z0-9]+$/.test(process.env.STRIPE_SECRET_KEY ?? "") &&
       /^acct_[a-zA-Z0-9]+$/.test(process.env.STRIPE_REPORTING_ACCOUNT_ID ?? ""),
   );
 }
@@ -87,8 +87,8 @@ export async function buildReport(
     metrics?: typeof channels;
   } = {},
 ) {
-  const key = process.env.ADMIN_STRIPE_READ_KEY ?? "";
-  const mode = preview && key.startsWith("rk_test_") ? "test" : "live";
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  const mode = preview && /^(sk|rk)_test_/.test(key) ? "test" : "live";
   verify(mode === "test" || production());
   const reader = sources.reader ?? stripeReader(key, mode);
   const sales = (p: Period, s: AbortSignal) =>
